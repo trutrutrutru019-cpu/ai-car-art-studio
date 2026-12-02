@@ -10,33 +10,63 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiKlinesRouteImport } from './routes/api/klines'
+import { Route as ApiTickersRouteImport } from './routes/api/tickers'
+import { Route as ApiIconAssetRouteImport } from './routes/api/icon/$asset'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiKlinesRoute = ApiKlinesRouteImport.update({
+  id: '/api/klines',
+  path: '/api/klines',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTickersRoute = ApiTickersRouteImport.update({
+  id: '/api/tickers',
+  path: '/api/tickers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiIconAssetRoute = ApiIconAssetRouteImport.update({
+  id: '/api/icon/$asset',
+  path: '/api/icon/$asset',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/api/klines': typeof ApiKlinesRoute
+  '/api/tickers': typeof ApiTickersRoute
+  '/api/icon/$asset': typeof ApiIconAssetRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/api/klines': typeof ApiKlinesRoute
+  '/api/tickers': typeof ApiTickersRoute
+  '/api/icon/$asset': typeof ApiIconAssetRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/api/klines': typeof ApiKlinesRoute
+  '/api/tickers': typeof ApiTickersRoute
+  '/api/icon/$asset': typeof ApiIconAssetRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths: '/' | '/api/klines' | '/api/tickers' | '/api/icon/$asset'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to: '/' | '/api/klines' | '/api/tickers' | '/api/icon/$asset'
+  id: '__root__' | '/' | '/api/klines' | '/api/tickers' | '/api/icon/$asset'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApiKlinesRoute: typeof ApiKlinesRoute
+  ApiTickersRoute: typeof ApiTickersRoute
+  ApiIconAssetRoute: typeof ApiIconAssetRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +78,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/klines': {
+      id: '/api/klines'
+      path: '/api/klines'
+      fullPath: '/api/klines'
+      preLoaderRoute: typeof ApiKlinesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/tickers': {
+      id: '/api/tickers'
+      path: '/api/tickers'
+      fullPath: '/api/tickers'
+      preLoaderRoute: typeof ApiTickersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/icon/$asset': {
+      id: '/api/icon/$asset'
+      path: '/api/icon/$asset'
+      fullPath: '/api/icon/$asset'
+      preLoaderRoute: typeof ApiIconAssetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApiKlinesRoute: ApiKlinesRoute,
+  ApiTickersRoute: ApiTickersRoute,
+  ApiIconAssetRoute: ApiIconAssetRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

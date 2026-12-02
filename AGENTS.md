@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- The imported app lives in src/krono and renders client-only from src/routes/index.tsx; files there keep `// @ts-nocheck` because they predate the strict tsconfig.
+- Market data is proxied by server routes under src/routes/api (klines, tickers, icon) using src/lib/market.server.ts; the live price stream connects from the browser straight to Binance WebSocket, since Workers can't hold an upstream socket.
+- Sign-in uses Lovable Cloud email/password; the Roblox username is stored in user metadata (`roblox_username`).

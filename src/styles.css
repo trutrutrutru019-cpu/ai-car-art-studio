@@ -154,3 +154,128 @@
     color: var(--color-foreground);
   }
 }
+
+/* IceOption app styles */
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --k-bg: #0A0E17;
+  --k-surface: #111827;
+  --k-card-alt: #141D2F;
+  --k-recessed: #172033;
+  --k-input: #141C2E;
+  --k-chart-header: #111827;
+  --k-hover: #1D283E;
+  --k-hover-alt: #212E46;
+  --k-active: #25344E;
+  --k-row-hover: rgba(255, 255, 255, 0.04);
+  --k-overlay: rgba(10, 14, 23, 0.92);
+  --k-overlay-strong: rgba(10, 14, 23, 0.96);
+  --k-backdrop: rgba(6, 10, 18, 0.82);
+  --k-ohlc-bg: transparent;
+  --k-border: rgba(148, 163, 184, 0.14);
+  --k-border-subtle: rgba(148, 163, 184, 0.08);
+  --k-border-hover: rgba(148, 163, 184, 0.32);
+  --k-progress-track: #1E293B;
+  --k-progress-idle: #475569;
+  --k-text: #F8FAFC;
+  --k-text-soft: #E2E8F0;
+  --k-text-row: #E2E8F0;
+  --k-text-sec: #94A3B8;
+  --k-text-muted: #64748B;
+  --k-text-dim: #475569;
+  --k-on-white: #0A0E17;
+  --k-white-hover: #E2E8F0;
+  --k-dot-stroke: #111827;
+  --k-zero-line: #243247;
+  --k-accent-blue: #1877F2;
+  --k-accent-blue-hover: #1565D8;
+  --k-accent-green: #16A34A;
+  --k-accent-green-hover: #15803D;
+}
+
+:root[data-theme="light"] {
+  --k-bg: #16191D;
+  --k-surface: #1C2025;
+  --k-card-alt: #21262D;
+  --k-recessed: #262C35;
+  --k-input: #222730;
+  --k-chart-header: #1C2025;
+  --k-hover: #2E3540;
+  --k-hover-alt: #333B47;
+  --k-active: #394250;
+  --k-row-hover: rgba(255, 255, 255, 0.04);
+  --k-overlay: rgba(22, 25, 29, 0.92);
+  --k-overlay-strong: rgba(22, 25, 29, 0.96);
+  --k-backdrop: rgba(16, 18, 22, 0.82);
+  --k-ohlc-bg: transparent;
+  --k-border: rgba(141, 150, 165, 0.16);
+  --k-border-subtle: rgba(141, 150, 165, 0.09);
+  --k-border-hover: rgba(141, 150, 165, 0.34);
+  --k-progress-track: #2D343F;
+  --k-progress-idle: #525B6B;
+  --k-text: #F3F5F8;
+  --k-text-soft: #D3D8E1;
+  --k-text-row: #E2E6EE;
+  --k-text-sec: #8D96A5;
+  --k-text-muted: #6C7585;
+  --k-text-dim: #4D5563;
+  --k-on-white: #16191D;
+  --k-white-hover: #E5E7EB;
+  --k-dot-stroke: #1C2025;
+  --k-zero-line: #2F3744;
+  --k-accent-blue: #1877F2;
+  --k-accent-blue-hover: #1565D8;
+  --k-accent-green: #16A34A;
+  --k-accent-green-hover: #15803D;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--k-bg);
+    color: var(--k-text);
+    font-family: var(--font-sans);
+    color-scheme: dark;
+  }
+
+  /* Remove numeric input spinners for clean financial inputs */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+
+  /* Invisible scrollbars across the entire platform while keeping scroll enabled */
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  *::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  ::selection {
+    background-color: rgba(24, 119, 242, 0.35);
+    color: #ffffff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
