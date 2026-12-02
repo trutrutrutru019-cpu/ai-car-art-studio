@@ -14,16 +14,203 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      profiles: {
+        Row: {
+          avatar_color: string
+          bio: string
+          created_at: string
+          referral_code: string | null
+          referred_by: string | null
+          roblox_username: string
+          updated_at: string
+          user_id: string
+          username: string
+        }
+        ComputedFields: never
+        Insert: {
+          avatar_color?: string
+          bio?: string
+          created_at?: string
+          referral_code?: string | null
+          referred_by?: string | null
+          roblox_username?: string
+          updated_at?: string
+          user_id: string
+          username?: string
+        }
+        Update: {
+          avatar_color?: string
+          bio?: string
+          created_at?: string
+          referral_code?: string | null
+          referred_by?: string | null
+          roblox_username?: string
+          updated_at?: string
+          user_id?: string
+          username?: string
+        }
+        Relationships: []
+      }
+      trades: {
+        Row: {
+          amount: number
+          closed_at: string | null
+          created_at: string
+          currency: string
+          entry_price: number
+          exit_price: number | null
+          expires_at: string
+          id: string
+          opened_at: string
+          payout_rate: number
+          price_source: string
+          profit: number
+          settlement_hash: string
+          side: string
+          status: string
+          symbol: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          closed_at?: string | null
+          created_at?: string
+          currency?: string
+          entry_price: number
+          exit_price?: number | null
+          expires_at: string
+          id?: string
+          opened_at?: string
+          payout_rate?: number
+          price_source?: string
+          profit?: number
+          settlement_hash?: string
+          side: string
+          status?: string
+          symbol: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          closed_at?: string | null
+          created_at?: string
+          currency?: string
+          entry_price?: number
+          exit_price?: number | null
+          expires_at?: string
+          id?: string
+          opened_at?: string
+          payout_rate?: number
+          price_source?: string
+          profit?: number
+          settlement_hash?: string
+          side?: string
+          status?: string
+          symbol?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      transactions: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          reason: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          roblox_username: string
+          status: string
+          type: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          reason?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          roblox_username?: string
+          status?: string
+          type: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          reason?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          roblox_username?: string
+          status?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+      wallets: {
+        Row: {
+          fakebux: number
+          icebux: number
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          fakebux?: number
+          icebux?: number
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          fakebux?: number
+          icebux?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +337,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "user"],
+    },
   },
 } as const
