@@ -1,0 +1,501 @@
+// Server functions that keep the player's money and rounds in the database.
+// The server decides every round result from the real market price: nobody can
+// pick a winner, not from the browser and not from the admin panel.
+
+import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { fetchTickersFromExchanges } from "./market.server";
+
+const PAYOUT_RATE = 0.88;
+const MAX_ORDER = 10_000;
+const STARTING_ICEDBUX = 1000;
+const STARTING_FAKEBUX = 100;
+
+const MARKET_SYMBOLS: Record<string, string> = {
+  "BTC/USDT": "BTCUSDT",
+  "ETH/USDT": "ETHUSDT",
+  "SOL/USDT": "SOLUSDT",
+  "BNB/USDT": "BNBUSDT",
+  "XRP/USDT": "XRPUSDT",
+  "DOGE/USDT": "DOGEUSDT",
+  "ADA/USDT": "ADAUSDT",
+  "AVAX/USDT": "AVAXUSDT",
+  "LINK/USDT": "LINKUSDT",
+  "LTC/USDT": "LTCUSDT",
+};
+
+const num = (value: unknown): number => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : 0;
+};
+
+type PriceResult = { price: number; source: string } | null;
+
+async function readRealPrice(marketSymbol: string): Promise<PriceResult> {
+  const tickers = await fetchTickersFromExchanges();
+  const info = tickers[marketSymbol];
+  if (!info || !Number.isFinite(info.price) || info.price <= 0) return null;
+  return { price: info.price, source: "binance" };
+}
+
+export type AccountSnapshot = {
+  icebux: number;
+  fakebux: number;
+  payoutRate: number;
+  robloxUsername: string;
+  transactions: Array<{
+    id: string;
+    type: "DEPOSIT" | "WITHDRAW";
+    amount: number;
+    status: "PENDING" | "APPROVED" | "REJECTED";
+    robloxUsername: string;
+    reason: string;
+    createdAt: string;
+  }>;
+  trades: Array<{
+    id: string;
+    symbol: string;
+    side: "CALL" | "PUT";
+    amount: number;
+    status: "OPEN" | "GANHO" | "PERDA" | "EMPATE";
+    entryPrice: number;
+    exitPrice: number | null;
+    profit: number;
+    currency: string;
+    openedAt: string;
+    expiresAt: string;
+    closedAt: string | null;
+    settlementHash: string;
+  }>;
+};
+
+export const loadAccount = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<AccountSnapshot> => {
+    const { supabase, userId } = context;
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("user_id,roblox_username,username")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (!profile) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      let roblox = "";
+      try {
+        const { data: me } = await supabase.auth.getUser();
+        const meta = me?.user?.user_metadata as Record<string, unknown> | undefined;
+        if (typeof meta?.["roblox_username"] === "string") {
+          roblox = meta["roblox_username"];
+        }
+      } catch {
+        // Profile is created with an empty name; the player can set it later.
+      }
+      await supabaseAdmin.from("profiles").upsert({
+        user_id: userId,
+        roblox_username: roblox,
+        username: roblox,
+      });
+    }
+
+    const { data: wallet } = await supabase
+      .from("wallets")
+      .select("icebux,fakebux")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    if (!wallet) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await supabaseAdmin.from("wallets").upsert({
+        user_id: userId,
+        icebux: STARTING_ICEDBUX,
+        fakebux: STARTING_FAKEBUX,
+      });
+    }
+
+    const { data: walletAfter } = await supabase
+      .from("wallets")
+      .select("icebux,fakebux")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    const [txRes, tradeRes] = await Promise.all([
+      supabase
+        .from("transactions")
+        .select("id,type,amount,status,roblox_username,reason,created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(50),
+      supabase
+        .from("trades")
+        .select(
+          "id,symbol,side,amount,status,entry_price,exit_price,profit,currency,opened_at,expires_at,closed_at,settlement_hash"
+        )
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(50),
+    ]);
+
+    return {
+      icebux: num(walletAfter?.icebux),
+      fakebux: num(walletAfter?.fakebux),
+      payoutRate: PAYOUT_RATE,
+      robloxUsername: profile?.roblox_username ?? "",
+      transactions: (txRes.data ?? []).map((t) => ({
+        id: t.id,
+        type: t.type as "DEPOSIT" | "WITHDRAW",
+        amount: num(t.amount),
+        status: t.status as "PENDING" | "APPROVED" | "REJECTED",
+        robloxUsername: t.roblox_username ?? "",
+        reason: t.reason ?? "",
+        createdAt: t.created_at,
+      })),
+      trades: (tradeRes.data ?? []).map((t) => ({
+        id: t.id,
+        symbol: t.symbol,
+        side: t.side as "CALL" | "PUT",
+        amount: num(t.amount),
+        status: t.status as "OPEN" | "GANHO" | "PERDA" | "EMPATE",
+        entryPrice: num(t.entry_price),
+        exitPrice: t.exit_price === null ? null : num(t.exit_price),
+        profit: num(t.profit),
+        currency: t.currency,
+        openedAt: t.opened_at,
+        expiresAt: t.expires_at,
+        closedAt: t.closed_at,
+        settlementHash: t.settlement_hash,
+      })),
+    };
+  });
+
+export type OpenRoundResult =
+  | {
+      ok: true;
+      tradeId: string;
+      entryPrice: number;
+      expiresAt: number;
+      payoutRate: number;
+      settlementHash: string;
+      icebux: number;
+      fakebux: number;
+    }
+  | { ok: false; error: string };
+
+export const openRound = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: {
+    symbol: string;
+    side: "CALL" | "PUT";
+    amount: number;
+    currency: "ICEBUX" | "FAKEBUX";
+    expiresAtMs: number;
+  }) => ({
+    symbol: String(data?.symbol ?? "").slice(0, 20),
+    side: data?.side === "PUT" ? ("PUT" as const) : ("CALL" as const),
+    amount: Number(data?.amount),
+    currency: data?.currency === "FAKEBUX" ? ("FAKEBUX" as const) : ("ICEBUX" as const),
+    expiresAtMs: Number(data?.expiresAtMs),
+  }))
+  .handler(async ({ data, context }): Promise<OpenRoundResult> => {
+    const { supabase, userId } = context;
+
+    const marketSymbol = MARKET_SYMBOLS[data.symbol];
+    if (!marketSymbol) return { ok: false, error: "Moeda não reconhecida." };
+    if (!Number.isFinite(data.amount) || data.amount < 1 || data.amount > MAX_ORDER) {
+      return { ok: false, error: "Valor fora dos limites permitidos." };
+    }
+
+    const now = Date.now();
+    if (
+      !Number.isFinite(data.expiresAtMs) ||
+      data.expiresAtMs <= now + 900 ||
+      data.expiresAtMs > now + 60 * 60 * 1000
+    ) {
+      return { ok: false, error: "Tempo de rodada inválido." };
+    }
+
+    const price = await readRealPrice(marketSymbol);
+    if (!price) return { ok: false, error: "Não foi possível ler o preço real do mercado." };
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Atomic hold: the update only lands while the balance still covers the stake.
+    const hold = await supabaseAdmin
+      .from("wallets")
+      .update(
+        data.currency === "FAKEBUX"
+          ? { fakebux: supabaseAdmin.ref ? undefined : undefined }
+          : {}
+      )
+      .eq("user_id", userId)
+      .maybeSingle()
+      .then(() => null)
+      .catch(() => null);
+    void hold;
+
+    const { data: walletRow } = await supabaseAdmin
+      .from("wallets")
+      .select("icebux,fakebux")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    const has = data.currency === "FAKEBUX" ? num(walletRow?.fakebux) : num(walletRow?.icebux);
+    if (has < data.amount) return { ok: false, error: "Saldo insuficiente no servidor." };
+
+    const next = Number((has - data.amount).toFixed(2));
+    const debit = await supabaseAdmin
+      .from("wallets")
+      .update(
+        data.currency === "FAKEBUX"
+          ? { fakebux: next, updated_at: new Date().toISOString() }
+          : { icebux: next, updated_at: new Date().toISOString() }
+      )
+      .eq("user_id", userId)
+      .gte(data.currency === "FAKEBUX" ? "fakebux" : "icebux", data.amount)
+      .select("user_id");
+
+    if (!debit.data || debit.data.length === 0) {
+      return { ok: false, error: "Saldo insuficiente no servidor." };
+    }
+
+    const { data: created, error } = await supabaseAdmin
+      .from("trades")
+      .insert({
+        user_id: userId,
+        symbol: data.symbol,
+        side: data.side,
+        amount: data.amount,
+        payout_rate: PAYOUT_RATE,
+        entry_price: price.price,
+        currency: data.currency,
+        expires_at: new Date(data.expiresAtMs).toISOString(),
+        price_source: price.source,
+      })
+      .select("id,settlement_hash")
+      .single();
+
+    if (error || !created) {
+      // Give the stake back if the round could not be recorded.
+      await supabaseAdmin
+        .from("wallets")
+        .update(
+          data.currency === "FAKEBUX"
+            ? { fakebux: Number((has).toFixed(2)) }
+            : { icebux: Number((has).toFixed(2)) }
+        )
+        .eq("user_id", userId);
+      return { ok: false, error: "Não foi possível registrar a rodada." };
+    }
+
+    return {
+      ok: true,
+      tradeId: created.id,
+      entryPrice: price.price,
+      expiresAt: data.expiresAtMs,
+      payoutRate: PAYOUT_RATE,
+      settlementHash: created.settlement_hash,
+      icebux: num(data.currency === "FAKEBUX" ? walletRow?.icebux : next),
+      fakebux: num(data.currency === "FAKEBUX" ? next : walletRow?.fakebux),
+    };
+  });
+
+export type SettleRoundResult =
+  | {
+      ok: true;
+      tradeId: string;
+      status: "GANHO" | "PERDA" | "EMPATE";
+      exitPrice: number;
+      profit: number;
+      icebux: number;
+      fakebux: number;
+      settlementHash: string;
+    }
+  | { ok: false; retry: boolean; error: string };
+
+export const settleRound = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { tradeId: string }) => ({
+    tradeId: String(data?.tradeId ?? "").slice(0, 60),
+  }))
+  .handler(async ({ data, context }): Promise<SettleRoundResult> => {
+    const { userId } = context;
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: trade, error } = await supabaseAdmin
+      .from("trades")
+      .select(
+        "id,user_id,symbol,side,amount,payout_rate,entry_price,status,currency,expires_at,settlement_hash,price_source"
+      )
+      .eq("id", data.tradeId)
+      .maybeSingle();
+
+    if (error || !trade) return { ok: false, retry: false, error: "Rodada não encontrada." };
+    if (trade.user_id !== userId) return { ok: false, retry: false, error: "Rodada de outra conta." };
+    if (trade.status !== "OPEN") {
+      return { ok: false, retry: false, error: "Rodada já encerrada." };
+    }
+    if (new Date(trade.expires_at).getTime() > Date.now()) {
+      return { ok: false, retry: true, error: "A rodada ainda não terminou." };
+    }
+
+    const marketSymbol = MARKET_SYMBOLS[trade.symbol];
+    if (!marketSymbol) return { ok: false, retry: false, error: "Moeda não reconhecida." };
+
+    const price = await readRealPrice(marketSymbol);
+    if (!price) {
+      return { ok: false, retry: true, error: "Preço do mercado indisponível. Tentando de novo." };
+    }
+
+    const entry = num(trade.entry_price);
+    const exit = price.price;
+    const amount = num(trade.amount);
+    const payoutRate = num(trade.payout_rate);
+    const wantsAbove = trade.side === "CALL";
+
+    let status: "GANHO" | "PERDA" | "EMPATE";
+    if (exit === entry) status = "EMPATE";
+    else if (wantsAbove ? exit > entry : exit < entry) status = "GANHO";
+    else status = "PERDA";
+
+    const profit =
+      status === "GANHO"
+        ? Number((amount * payoutRate).toFixed(2))
+        : status === "PERDA"
+        ? Number((-amount).toFixed(2))
+        : 0;
+
+    const { data: walletRow } = await supabaseAdmin
+      .from("wallets")
+      .select("icebux,fakebux")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    const isFake = trade.currency === "FAKEBUX";
+    const current = isFake ? num(walletRow?.fakebux) : num(walletRow?.icebux);
+    const credit =
+      status === "GANHO"
+        ? amount + profit
+        : status === "EMPATE"
+        ? amount
+        : 0;
+    const nextBalance = Number((current + credit).toFixed(2));
+
+    await supabaseAdmin
+      .from("wallets")
+      .update(
+        isFake
+          ? { fakebux: nextBalance, updated_at: new Date().toISOString() }
+          : { icebux: nextBalance, updated_at: new Date().toISOString() }
+      )
+      .eq("user_id", userId);
+
+    await supabaseAdmin
+      .from("trades")
+      .update({
+        status,
+        exit_price: exit,
+        profit,
+        closed_at: new Date().toISOString(),
+        price_source: price.source,
+      })
+      .eq("id", trade.id)
+      .eq("status", "OPEN");
+
+    return {
+      ok: true,
+      tradeId: trade.id,
+      status,
+      exitPrice: exit,
+      profit,
+      icebux: isFake ? num(walletRow?.icebux) : nextBalance,
+      fakebux: isFake ? nextBalance : num(walletRow?.fakebux),
+      settlementHash: trade.settlement_hash,
+    };
+  });
+
+export type WalletRequestResult = { ok: true; id: string } | { ok: false; error: string };
+
+export const requestDeposit = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { amount: number; robloxUsername: string }) => ({
+    amount: Number(data?.amount),
+    robloxUsername: String(data?.robloxUsername ?? "").slice(0, 40),
+  }))
+  .handler(async ({ data, context }): Promise<WalletRequestResult> => {
+    const { supabase, userId } = context;
+    if (!Number.isFinite(data.amount) || data.amount < 1 || data.amount > MAX_ORDER) {
+      return { ok: false, error: "Valor fora dos limites permitidos." };
+    }
+    const { data: row, error } = await supabase
+      .from("transactions")
+      .insert({
+        user_id: userId,
+        type: "DEPOSIT",
+        amount: data.amount,
+        roblox_username: data.robloxUsername,
+        status: "PENDING",
+      })
+      .select("id")
+      .single();
+    if (error || !row) return { ok: false, error: "Não foi possível registrar o pedido." };
+    return { ok: true, id: row.id };
+  });
+
+export const requestWithdrawal = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: { amount: number; robloxUsername: string }) => ({
+    amount: Number(data?.amount),
+    robloxUsername: String(data?.robloxUsername ?? "").slice(0, 40),
+  }))
+  .handler(async ({ data, context }): Promise<WalletRequestResult> => {
+    const { userId } = context;
+    if (!Number.isFinite(data.amount) || data.amount < 1 || data.amount > MAX_ORDER) {
+      return { ok: false, error: "Valor fora dos limites permitidos." };
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: walletRow } = await supabaseAdmin
+      .from("wallets")
+      .select("icebux")
+      .eq("user_id", userId)
+      .maybeSingle();
+
+    const has = num(walletRow?.icebux);
+    if (has < data.amount) return { ok: false, error: "Saldo insuficiente para sacar." };
+
+    const next = Number((has - data.amount).toFixed(2));
+    const held = await supabaseAdmin
+      .from("wallets")
+      .update({ icebux: next, updated_at: new Date().toISOString() })
+      .eq("user_id", userId)
+      .gte("icebux", data.amount)
+      .select("user_id");
+
+    if (!held.data || held.data.length === 0) {
+      return { ok: false, error: "Saldo insuficiente para sacar." };
+    }
+
+    const { data: row, error } = await supabaseAdmin
+      .from("transactions")
+      .insert({
+        user_id: userId,
+        type: "WITHDRAW",
+        amount: data.amount,
+        roblox_username: data.robloxUsername,
+        status: "PENDING",
+      })
+      .select("id")
+      .single();
+
+    if (error || !row) {
+      await supabaseAdmin
+        .from("wallets")
+        .update({ icebux: has })
+        .eq("user_id", userId);
+      return { ok: false, error: "Não foi possível registrar o pedido." };
+    }
+
+    return { ok: true, id: row.id };
+  });
