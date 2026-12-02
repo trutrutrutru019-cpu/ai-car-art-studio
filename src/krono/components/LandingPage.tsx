@@ -773,24 +773,20 @@ export function LandingPage({
               className="lg:col-span-7"
             >
               <div className="relative">
-                <motion.img
+                <img
                   src={iconUp.url}
                   alt=""
                   aria-hidden="true"
                   width={84}
                   height={84}
-                  animate={{ y: [0, -10, 0] }}
-                  transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
                   className="pointer-events-none absolute -top-8 -left-6 z-10 h-[84px] w-[84px] drop-shadow-[0_8px_24px_rgba(34,197,94,0.45)]"
                 />
-                <motion.img
+                <img
                   src={iconDown.url}
                   alt=""
                   aria-hidden="true"
                   width={68}
                   height={68}
-                  animate={{ y: [0, 10, 0] }}
-                  transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
                   className="pointer-events-none absolute -right-4 -bottom-6 z-10 h-[68px] w-[68px] drop-shadow-[0_8px_24px_rgba(239,68,68,0.4)]"
                 />
                 <HeroAutonomousChart theme={theme} />
