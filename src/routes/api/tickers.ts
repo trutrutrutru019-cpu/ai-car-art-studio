@@ -7,12 +7,18 @@ export const Route = createFileRoute("/api/tickers")({
       GET: async () => {
         try {
           const tickers = await fetchTickersFromExchanges();
-          return Response.json({ tickers }, { headers: { "Cache-Control": "no-store" } });
-        } catch (err) {
           return Response.json(
-            { error: err instanceof Error ? err.message : "Tickers unavailable" },
-            { status: 502 },
+            { tickers },
+            {
+              headers: {
+                "Cache-Control": "no-store",
+                "X-Content-Type-Options": "nosniff",
+              },
+            },
           );
+        } catch (err) {
+          console.error("[market] tickers unavailable", err);
+          return Response.json({ error: "Market data unavailable" }, { status: 502 });
         }
       },
     },
