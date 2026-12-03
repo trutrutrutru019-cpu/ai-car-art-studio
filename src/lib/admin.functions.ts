@@ -266,6 +266,21 @@ export const adminReviewTransaction = createServerFn({ method: "POST" })
 
     const amount = num(row.amount);
 
+    // Claim the pending row before changing any wallet. This prevents two
+    // concurrent admin requests from applying the same credit/refund twice.
+    const { data: claimed, error: claimError } = await supabaseAdmin
+      .from("transactions")
+      .update({
+        status: data.decision,
+        reason: data.reason,
+        reviewed_at: new Date().toISOString(),
+      })
+      .eq("id", data.id)
+      .eq("status", "PENDING")
+      .select("id")
+      .maybeSingle();
+    if (claimError || !claimed) throw new Error("Este pedido já foi revisado.");
+
     if (data.decision === "REJECTED" && row.type === "WITHDRAW") {
       // The amount was held when the request was made: give it back.
       const { data: wallet } = await supabaseAdmin
@@ -292,18 +307,6 @@ export const adminReviewTransaction = createServerFn({ method: "POST" })
         .update({ icebux: next, updated_at: new Date().toISOString() })
         .eq("user_id", row.user_id);
     }
-
-    const { error: updateError } = await supabaseAdmin
-      .from("transactions")
-      .update({
-        status: data.decision,
-        reason: data.reason,
-        reviewed_at: new Date().toISOString(),
-      })
-      .eq("id", data.id)
-      .eq("status", "PENDING");
-
-    if (updateError) throw new Error("Não foi possível registrar a decisão.");
 
     return { ok: true, id: data.id, status: data.decision };
   });

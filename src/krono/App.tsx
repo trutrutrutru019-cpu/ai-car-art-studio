@@ -31,6 +31,7 @@ import { AuthPage } from './components/AuthPage';
 import { supabase } from '@/integrations/supabase/client';
 import { toAuthUser } from './utils/authUser';
 import { loadAccount, openRound, settleRound } from '@/lib/account.functions';
+import { adminSignIn } from '@/lib/admin.functions';
 import {
   AutoTradePanel,
   DEFAULT_AUTO_TRADE_CONFIG,
@@ -458,6 +459,57 @@ const EXPIRATIONS: Array<{ value: ExpirationSeconds; label: string }> = [
   { value: 900, label: '15m' },
 ];
 const STORAGE_KEY = 'krono_binary_state_v2';
+
+function AdminAccessGate({ children, onBack }: { children: React.ReactNode; onBack: () => void }) {
+  const [token, setToken] = useState('');
+  const [key, setKey] = useState('');
+  const [password, setPassword] = useState('');
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (token) return <>{children}</>;
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const result = await adminSignIn({ data: { key, password, pin } });
+      if (!result.ok || !result.token) {
+        setError('Credenciais administrativas inválidas.');
+        return;
+      }
+      setToken(result.token);
+      setKey('');
+      setPassword('');
+      setPin('');
+    } catch {
+      setError('Painel administrativo indisponível.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen w-full bg-[var(--k-bg)] text-[var(--k-text)] flex items-center justify-center p-6">
+      <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-2xl border border-white/10 bg-[var(--k-surface)] p-6 shadow-2xl">
+        <div>
+          <h1 className="text-lg font-semibold">Acesso administrativo</h1>
+          <p className="mt-1 text-xs text-[var(--k-text-muted)]">As credenciais são verificadas exclusivamente no servidor.</p>
+        </div>
+        <input aria-label="Chave do painel" required value={key} onChange={(e) => setKey(e.target.value)} placeholder="Chave do painel" className="w-full rounded-lg bg-black/20 px-3 py-2 text-sm" />
+        <input aria-label="Senha administrativa" required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Senha" className="w-full rounded-lg bg-black/20 px-3 py-2 text-sm" />
+        <input aria-label="PIN administrativo" required inputMode="numeric" type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="PIN" className="w-full rounded-lg bg-black/20 px-3 py-2 text-sm" />
+        {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
+        <div className="flex gap-2">
+          <button type="button" onClick={onBack} className="flex-1 rounded-lg border border-white/10 px-3 py-2 text-sm">Voltar</button>
+          <button type="submit" disabled={busy} className="flex-1 rounded-lg bg-white/10 px-3 py-2 text-sm disabled:opacity-50">{busy ? 'Verificando…' : 'Entrar'}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
 
 interface StoredState {
   balance: number;
@@ -3473,38 +3525,7 @@ export default function App() {
   if (isSecretPageOpen) {
     return (
       <>
-        <SecretAdminPage
-          config={adminConfig}
-          transactions={walletTransactions}
-          houseLedger={houseLedger}
-          activeTradesCount={activeTrades.length}
-          freeMoneyState={freeMoneyState}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          onChangeConfig={setAdminConfig}
-          onGrantFreeSpins={handleGrantFreeSpins}
-          onResetFreeMoney={handleResetFreeMoney}
-          onResetConfig={() =>
-            setAdminConfig((prev) => ({
-              ...DEFAULT_ADMIN_CONFIG,
-              algorithmPresets: prev.algorithmPresets,
-              gamepasses: prev.gamepasses,
-              robuxAccounts: prev.robuxAccounts,
-              activeRobuxAccountId: prev.activeRobuxAccountId,
-            }))
-          }
-          onResetLiquidityCollected={() =>
-            setAdminConfig((prev) => ({
-              ...prev,
-              liquidityCollectedAmount: 0,
-              liquidityCycleIndex: 0,
-              liquidityRoundCounter: 0,
-              liquidityLockedDeltaPct: null,
-            }))
-          }
-          onResetHouseLedger={() => setHouseLedger([])}
-          onClearTransactions={() => setWalletTransactions([])}
-          onResetPlatformAll={handleResetPlatformAll}
+        <AdminAccessGate
           onBack={() => {
             setIsSecretPageOpen(false);
             if (window.location.hash) {
@@ -3515,7 +3536,51 @@ export default function App() {
               );
             }
           }}
-        />
+        >
+          <SecretAdminPage
+            config={adminConfig}
+            transactions={walletTransactions}
+            houseLedger={houseLedger}
+            activeTradesCount={activeTrades.length}
+            freeMoneyState={freeMoneyState}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onChangeConfig={setAdminConfig}
+            onGrantFreeSpins={handleGrantFreeSpins}
+            onResetFreeMoney={handleResetFreeMoney}
+            onResetConfig={() =>
+              setAdminConfig((prev) => ({
+                ...DEFAULT_ADMIN_CONFIG,
+                algorithmPresets: prev.algorithmPresets,
+                gamepasses: prev.gamepasses,
+                robloxAccounts: prev.robloxAccounts,
+                activeRobloxAccountId: prev.activeRobloxAccountId,
+              }))
+            }
+            onResetLiquidityCollected={() =>
+              setAdminConfig((prev) => ({
+                ...prev,
+                liquidityCollectedAmount: 0,
+                liquidityCycleIndex: 0,
+                liquidityRoundCounter: 0,
+                liquidityLockedDeltaPct: null,
+              }))
+            }
+            onResetHouseLedger={() => setHouseLedger([])}
+            onClearTransactions={() => setWalletTransactions([])}
+            onResetPlatformAll={handleResetPlatformAll}
+            onBack={() => {
+              setIsSecretPageOpen(false);
+              if (window.location.hash) {
+                window.history.replaceState(
+                  null,
+                  '',
+                  window.location.pathname + window.location.search
+                );
+              }
+            }}
+          />
+        </AdminAccessGate>
         {cornerNotification}
       </>
     );
