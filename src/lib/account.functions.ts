@@ -8,8 +8,8 @@ import { fetchTickersFromExchanges } from "./market.server";
 
 const PAYOUT_RATE = 0.88;
 const MAX_ORDER = 10_000;
-const STARTING_ICEDBUX = 1000;
-const STARTING_FAKEBUX = 100;
+const STARTING_ICEDBUX = 0;
+const DAILY_FAKEBUX_GRANT = 100;
 
 const MARKET_SYMBOLS: Record<string, string> = {
   "BTC/USDT": "BTCUSDT",
@@ -105,7 +105,7 @@ export const loadAccount = createServerFn({ method: "POST" })
 
     const { data: wallet } = await supabase
       .from("wallets")
-      .select("icebux,fakebux")
+      .select("icebux,fakebux,fakebux_last_grant_date")
       .eq("user_id", userId)
       .maybeSingle();
 
@@ -114,15 +114,33 @@ export const loadAccount = createServerFn({ method: "POST" })
       await supabaseAdmin.from("wallets").upsert({
         user_id: userId,
         icebux: STARTING_ICEDBUX,
-        fakebux: STARTING_FAKEBUX,
+        fakebux: 0,
+        fakebux_last_grant_date: null,
       });
     }
 
     const { data: walletAfter } = await supabase
       .from("wallets")
-      .select("icebux,fakebux")
+      .select("icebux,fakebux,fakebux_last_grant_date")
       .eq("user_id", userId)
       .maybeSingle();
+
+    const today = new Date().toISOString().slice(0, 10);
+    let effectiveWallet = walletAfter;
+    if (walletAfter && walletAfter.fakebux_last_grant_date !== today) {
+      const { data: granted } = await (await import("@/integrations/supabase/client.server")).supabaseAdmin
+        .from("wallets")
+        .update({
+          fakebux: Number(walletAfter.fakebux ?? 0) + DAILY_FAKEBUX_GRANT,
+          fakebux_last_grant_date: today,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", userId)
+        .or(`fakebux_last_grant_date.is.null,fakebux_last_grant_date.neq.${today}`)
+        .select("icebux,fakebux,fakebux_last_grant_date")
+        .maybeSingle();
+      effectiveWallet = granted ?? walletAfter;
+    }
 
     const [txRes, tradeRes] = await Promise.all([
       supabase
@@ -142,8 +160,8 @@ export const loadAccount = createServerFn({ method: "POST" })
     ]);
 
     return {
-      icebux: num(walletAfter?.icebux),
-      fakebux: num(walletAfter?.fakebux),
+      icebux: num(effectiveWallet?.icebux),
+      fakebux: num(effectiveWallet?.fakebux),
       payoutRate: PAYOUT_RATE,
       robloxUsername: profile?.roblox_username ?? "",
       transactions: (txRes.data ?? []).map((t) => ({

@@ -137,7 +137,7 @@ import type {
   WalletTransaction,
 } from './types/trading';
 
-const INITIAL_BALANCE = 10_000;
+const INITIAL_BALANCE = 0;
 const MARKET_COOLDOWN_MS = 18_000; // 18s CLOSED window: candles move, nobody can trade
 const MARKET_OPEN_IDLE_MS = 15_000; // 15s OPEN window: candles paused, users can open positions
 const ADMIN_CONFIG_KEY = 'krono_admin_config_v1';

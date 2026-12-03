@@ -87,9 +87,10 @@ create policy "user_roles_owner_select" on public.user_roles for select to authe
 
 create table if not exists public.wallets (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  icebux numeric(14,2) not null default 1000 check (icebux >= 0),
-  fakebux numeric(14,2) not null default 100 check (fakebux >= 0),
-  updated_at timestamptz not null default now()
+  icebux numeric(14,2) not null default 0 check (icebux >= 0),
+  fakebux numeric(14,2) not null default 0 check (fakebux >= 0),
+  updated_at timestamptz not null default now(),
+  fakebux_last_grant_date date
 );
 
 alter table public.wallets enable row level security;
