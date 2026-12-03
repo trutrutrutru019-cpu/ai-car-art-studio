@@ -29,10 +29,10 @@ import {
   FaUsers,
 } from 'react-icons/fa6';
 import { KronoLogo } from './KronoLogo';
-const heroBanner = { url: '/brand/hero-ice-bg.svg' };
-const iconUp = { url: '/brand/icon-up.svg' };
-const iconDown = { url: '/brand/icon-down.svg' };
-const trophyArt = { url: '/brand/trophy.svg' };
+import heroBanner from '@/assets/art/hero-ice-bg.webp.asset.json';
+import iconUp from '@/assets/art/icon-up.png.asset.json';
+import iconDown from '@/assets/art/icon-down.png.asset.json';
+import trophyArt from '@/assets/art/trophy.png.asset.json';
 import type { AppTheme } from '../types/trading';
 import { playSoundFx } from '../utils/soundFx';
 
@@ -720,7 +720,7 @@ export function LandingPage({
           {/* SECTION 1: Hero */}
           <div className="relative isolate">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-            <img src={heroBanner.url} alt="" fetchPriority="high" className="h-full w-full object-cover object-right opacity-70" />
+            <img src={heroBanner.url} alt="" fetchPriority="high" onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/brand/hero-ice-bg.svg'; }} className="h-full w-full object-cover object-right opacity-70" />
             <div className="absolute inset-0 bg-[linear-gradient(90deg,var(--k-bg)_15%,transparent_70%),linear-gradient(0deg,var(--k-bg)_0%,transparent_35%)]" />
           </div>
           <section className="mx-auto grid w-full max-w-[1160px] grid-cols-1 items-center gap-10 px-6 pt-8 pb-16 lg:grid-cols-12 lg:gap-12 lg:pt-12 lg:pb-20">
@@ -775,6 +775,7 @@ export function LandingPage({
               <div className="relative">
                 <img
                   src={iconUp.url}
+                  onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/brand/icon-up.svg'; }}
                   alt=""
                   aria-hidden="true"
                   width={84}
@@ -783,6 +784,7 @@ export function LandingPage({
                 />
                 <img
                   src={iconDown.url}
+                  onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/brand/icon-down.svg'; }}
                   alt=""
                   aria-hidden="true"
                   width={68}
@@ -1004,7 +1006,7 @@ export function LandingPage({
             <div className="relative flex flex-col items-start justify-between gap-6 overflow-hidden rounded-3xl bg-[var(--k-surface)] p-7 sm:flex-row sm:items-center sm:p-10">
               <div aria-hidden="true" className="pointer-events-none absolute -top-24 -left-24 h-64 w-64 rounded-full bg-[#38BDF8]/15 blur-3xl" />
               <div className="relative flex items-center gap-5">
-              <img src={trophyArt.url} alt="" loading="lazy" width={112} height={112} className="hidden h-28 w-28 shrink-0 drop-shadow-[0_10px_30px_rgba(56,189,248,0.35)] sm:block" />
+              <img src={trophyArt.url} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = '/brand/trophy.svg'; }} alt="" loading="lazy" width={112} height={112} className="hidden h-28 w-28 shrink-0 drop-shadow-[0_10px_30px_rgba(56,189,248,0.35)] sm:block" />
               <div>
                 <h2 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
                   Pronto para testar sua leitura?
