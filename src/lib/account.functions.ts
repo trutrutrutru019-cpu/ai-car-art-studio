@@ -24,6 +24,10 @@ const MARKET_SYMBOLS: Record<string, string> = {
   "LTC/USDT": "LTCUSDT",
 };
 
+const VALID_SIDES = new Set(["CALL", "PUT"]);
+const VALID_CURRENCIES = new Set(["ICEBUX", "FAKEBUX"]);
+const VALID_EXPIRATIONS = new Set([15, 30, 60, 300, 900]);
+
 const num = (value: unknown): number => {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
@@ -184,19 +188,26 @@ export type OpenRoundResult =
 
 export const openRound = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: {
-    symbol: string;
-    side: "CALL" | "PUT";
-    amount: number;
-    currency: "ICEBUX" | "FAKEBUX";
-    expiresAtMs: number;
-  }) => ({
-    symbol: String(data?.symbol ?? "").slice(0, 20),
-    side: data?.side === "PUT" ? ("PUT" as const) : ("CALL" as const),
-    amount: Number(data?.amount),
-    currency: data?.currency === "FAKEBUX" ? ("FAKEBUX" as const) : ("ICEBUX" as const),
-    expiresAtMs: Number(data?.expiresAtMs),
-  }))
+  .inputValidator((input: unknown) => {
+    const data = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+    const symbol = typeof data.symbol === "string" ? data.symbol.trim() : "";
+    const side = data.side;
+    const currency = data.currency;
+    const amount = typeof data.amount === "number" ? data.amount : Number.NaN;
+    const expiresAtMs = typeof data.expiresAtMs === "number" ? data.expiresAtMs : Number.NaN;
+    if (!MARKET_SYMBOLS[symbol] || !VALID_SIDES.has(String(side)) ||
+        !VALID_CURRENCIES.has(String(currency)) || !Number.isFinite(amount) ||
+        !Number.isFinite(expiresAtMs)) {
+      throw new Error("Invalid round input");
+    }
+    return {
+      symbol,
+      side: side as "CALL" | "PUT",
+      amount,
+      currency: currency as "ICEBUX" | "FAKEBUX",
+      expiresAtMs,
+    };
+  })
   .handler(async ({ data, context }): Promise<OpenRoundResult> => {
     const { supabase, userId } = context;
 
@@ -207,10 +218,12 @@ export const openRound = createServerFn({ method: "POST" })
     }
 
     const now = Date.now();
+    const durationSec = Math.round((data.expiresAtMs - now) / 1000);
     if (
       !Number.isFinite(data.expiresAtMs) ||
       data.expiresAtMs <= now + 900 ||
-      data.expiresAtMs > now + 60 * 60 * 1000
+      data.expiresAtMs > now + 15 * 60 * 1000 ||
+      (!VALID_EXPIRATIONS.has(durationSec) && !VALID_EXPIRATIONS.has(durationSec - 15))
     ) {
       return { ok: false, error: "Tempo de rodada inválido." };
     }

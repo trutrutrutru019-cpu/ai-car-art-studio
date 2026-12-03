@@ -89,6 +89,7 @@ import {
   LIVE_TICK_MS,
   PAIR_CONFIGS,
   computeCandleSentiment,
+  createFallbackCandles,
   createInitialPairMap,
   fetchRealKlines,
   fetchRealTickers,
@@ -1857,7 +1858,8 @@ export default function App() {
 
     setIsLoadingChart(true);
     setMarketError(null);
-    setCandles([]);
+    // Keep a populated chart while real market data is loading.
+    setCandles(createFallbackCandles(symbol, 90));
     prevActivePriceRef.current = 0;
 
     fetchRealKlines(symbol, '15m', 90)
@@ -1902,7 +1904,8 @@ export default function App() {
         if (cancelled) return;
         console.error('[market] chart load failed', err);
         setIsLoadingChart(false);
-        setMarketError('Não foi possível carregar dados reais da moeda.');
+        setMarketError('Dados reais indisponíveis; exibindo histórico visual temporário.');
+        setSentimentBullPct(computeCandleSentiment(createFallbackCandles(symbol, 90)));
       });
 
     return () => {

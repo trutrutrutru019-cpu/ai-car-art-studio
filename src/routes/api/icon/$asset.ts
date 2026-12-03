@@ -1,12 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { FALLBACK_BINANCE_LOGOS } from "@/lib/market.server";
+import { COIN_LOGO_URLS } from "@/krono/services/marketFeed";
 
 export const Route = createFileRoute("/api/icon/$asset")({
   server: {
     handlers: {
       GET: async ({ params }) => {
         const asset = params.asset.toUpperCase();
-        const logoUrl = (FALLBACK_BINANCE_LOGOS as Record<string, string>)[asset];
+        const logoUrl = COIN_LOGO_URLS[asset];
         if (!logoUrl) return new Response(null, { status: 404 });
         try {
           const res = await fetch(logoUrl, { signal: AbortSignal.timeout(4500) });
