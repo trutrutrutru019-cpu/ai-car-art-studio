@@ -1,4 +1,4 @@
-import iceOptionLogo from '@/assets/art/iceoption-logo.png.asset.json';
+import iceOptionLogo from '@/assets/art/iceoption-logo-v2.png.asset.json';
 
 export function KronoLogo() {
   return (
@@ -6,7 +6,7 @@ export function KronoLogo() {
       <img
         src={iceOptionLogo.url}
         alt="IceOption"
-        width={1061}
+        width={1458}
         height={240}
         className="h-8 w-auto shrink-0 drop-shadow-[0_0_10px_rgba(56,189,248,0.28)]"
       />

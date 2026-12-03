@@ -1,0 +1,2 @@
+drop policy if exists "profiles: visiveis para quem esta logado" on public.profiles;
+create policy "profiles: leitura pelo dono" on public.profiles for select to authenticated using (auth.uid() = user_id);

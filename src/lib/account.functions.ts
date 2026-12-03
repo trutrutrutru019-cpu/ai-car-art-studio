@@ -220,19 +220,6 @@ export const openRound = createServerFn({ method: "POST" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    // Atomic hold: the update only lands while the balance still covers the stake.
-    const hold = await supabaseAdmin
-      .from("wallets")
-      .update(
-        data.currency === "FAKEBUX"
-          ? { fakebux: supabaseAdmin.ref ? undefined : undefined }
-          : {}
-      )
-      .eq("user_id", userId)
-      .maybeSingle()
-      .then(() => null)
-      .catch(() => null);
-    void hold;
 
     const { data: walletRow } = await supabaseAdmin
       .from("wallets")
@@ -365,6 +352,23 @@ export const settleRound = createServerFn({ method: "POST" })
         ? Number((-amount).toFixed(2))
         : 0;
 
+    // Close the round first; only the call that actually closes it may pay out.
+    const { data: claimed } = await supabaseAdmin
+      .from("trades")
+      .update({
+        status,
+        exit_price: exit,
+        profit,
+        closed_at: new Date().toISOString(),
+        price_source: price.source,
+      })
+      .eq("id", trade.id)
+      .eq("status", "OPEN")
+      .select("id");
+    if (!claimed || claimed.length === 0) {
+      return { ok: false, retry: false, error: "Rodada já encerrada." };
+    }
+
     const { data: walletRow } = await supabaseAdmin
       .from("wallets")
       .select("icebux,fakebux")
@@ -389,18 +393,6 @@ export const settleRound = createServerFn({ method: "POST" })
           : { icebux: nextBalance, updated_at: new Date().toISOString() }
       )
       .eq("user_id", userId);
-
-    await supabaseAdmin
-      .from("trades")
-      .update({
-        status,
-        exit_price: exit,
-        profit,
-        closed_at: new Date().toISOString(),
-        price_source: price.source,
-      })
-      .eq("id", trade.id)
-      .eq("status", "OPEN");
 
     return {
       ok: true,

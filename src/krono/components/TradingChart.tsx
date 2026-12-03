@@ -200,6 +200,7 @@ export function TradingChart({
       chart.timeScale().setVisibleLogicalRange({ from, to });
 
       window.requestAnimationFrame(() => {
+        if (chartRef.current !== chart) return;
         const refreshed = chart.timeScale().getVisibleLogicalRange();
         if (refreshed) {
           baselineRangeRef.current = { from: refreshed.from, to: refreshed.to };
@@ -350,6 +351,7 @@ export function TradingChart({
 
     const syncAutoStatusAfterManualInput = () => {
       window.requestAnimationFrame(() => {
+        if (chartRef.current !== chart) return;
         if (Date.now() < programmaticRangeUntilRef.current) return;
         const autoScaleOn = chart.priceScale('right').options().autoScale;
         const scrollPos = chart.timeScale().scrollPosition();
@@ -505,6 +507,7 @@ export function TradingChart({
     });
 
     const resizeObs = new ResizeObserver(() => {
+      if (chartRef.current !== chart) return;
       const w = chart.priceScale('right').width();
       if (w > 0) setPriceScaleWidth(Math.round(w));
     });

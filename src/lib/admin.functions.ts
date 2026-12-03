@@ -105,9 +105,9 @@ const num = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-async function emailMap(admin: {
-  auth: { admin: { listUsers: (args: { page: number; perPage: number }) => Promise<{ data: { users: Array<{ id: string; email?: string }> } > } } };
-}): Promise<Record<string, string>> {
+type AdminClient = (typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
+
+async function emailMap(admin: AdminClient): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   try {
     const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });

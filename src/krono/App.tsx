@@ -1898,8 +1898,9 @@ export default function App() {
           );
         }, LIVE_TICK_MS);
       })
-      .catch(() => {
+      .catch((err) => {
         if (cancelled) return;
+        console.error('[market] chart load failed', err);
         setIsLoadingChart(false);
         setMarketError('Não foi possível carregar dados reais da moeda.');
       });

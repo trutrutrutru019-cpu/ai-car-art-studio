@@ -29,7 +29,7 @@ import {
   FaUsers,
 } from 'react-icons/fa6';
 import { KronoLogo } from './KronoLogo';
-import heroBanner from '@/assets/art/hero-banner.webp.asset.json';
+import heroBanner from '@/assets/art/hero-ice-bg.webp.asset.json';
 import iconUp from '@/assets/art/icon-up.png.asset.json';
 import iconDown from '@/assets/art/icon-down.png.asset.json';
 import trophyArt from '@/assets/art/trophy.png.asset.json';
