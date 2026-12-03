@@ -727,11 +727,35 @@ export function TradingChart({
     }
     priceLinesRef.current = [];
 
+    const validCandles = candles.filter(
+      (c) =>
+        Number.isFinite(c.open) &&
+        Number.isFinite(c.high) &&
+        Number.isFinite(c.low) &&
+        Number.isFinite(c.close) &&
+        c.open > 0 &&
+        c.high > 0 &&
+        c.low > 0 &&
+        c.close > 0
+    );
+    const recentCandles = validCandles.slice(-60);
+    const candleLow = recentCandles.length
+      ? Math.min(...recentCandles.map((c) => Math.min(c.low, c.open, c.close)))
+      : 0;
+    const candleHigh = recentCandles.length
+      ? Math.max(...recentCandles.map((c) => Math.max(c.high, c.open, c.close)))
+      : 0;
+
     const activeOnSymbol = activeTrades.filter(
       (t) =>
         t.symbol === symbol &&
         Number.isFinite(t.entryPrice) &&
-        t.entryPrice > 0
+        t.entryPrice > 0 &&
+        // An entry older than the visible market regime must not become a
+        // price-scale outlier (stale local state or a bad server payload).
+        (!candleLow ||
+          !candleHigh ||
+          (t.entryPrice >= candleLow * 0.75 && t.entryPrice <= candleHigh * 1.25))
     );
     const created: IPriceLine[] = [];
 
@@ -750,7 +774,7 @@ export function TradingChart({
     }
 
     priceLinesRef.current = created;
-  }, [activeTrades, symbol]);
+  }, [activeTrades, candles, symbol]);
 
   // Resolve pixel coordinate right next to the finished candle & closing price level
   useEffect(() => {

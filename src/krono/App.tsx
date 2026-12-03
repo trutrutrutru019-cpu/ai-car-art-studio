@@ -1048,7 +1048,11 @@ function loadStoredState(): StoredState {
     const trades = Array.isArray(parsed.activeTrades)
       ? parsed.activeTrades.filter(isValidBinaryTrade).map(normalizeBinaryTrade)
       : [];
-    const runningTrades = trades.filter((t) => now >= t.openedAt);
+    // Expired local rounds are no longer active. Keeping them here after a
+    // reload used to permanently disable the entry buttons in simulation.
+    const runningTrades = trades.filter(
+      (t) => now >= t.openedAt && t.expiresAt > now
+    );
     const maxRunningExp =
       runningTrades.length > 0
         ? Math.max(...runningTrades.map((t) => t.expiresAt))
@@ -1070,7 +1074,7 @@ function loadStoredState(): StoredState {
         typeof parsed.balance === 'number' && Number.isFinite(parsed.balance)
           ? parsed.balance
           : INITIAL_BALANCE,
-      activeTrades: trades,
+      activeTrades: runningTrades,
       marketClosedUntil: closedUntil,
       history: Array.isArray(parsed.history)
         ? parsed.history.filter(isValidClosedTrade)

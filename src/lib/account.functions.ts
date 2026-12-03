@@ -237,11 +237,14 @@ export const openRound = createServerFn({ method: "POST" })
 
     const now = Date.now();
     const durationSec = Math.round((data.expiresAtMs - now) / 1000);
+    const durationIsAllowed = [...VALID_EXPIRATIONS].some(
+      (allowed) => Math.abs(durationSec - allowed) <= 2
+    );
     if (
       !Number.isFinite(data.expiresAtMs) ||
       data.expiresAtMs <= now + 900 ||
       data.expiresAtMs > now + 15 * 60 * 1000 ||
-      (!VALID_EXPIRATIONS.has(durationSec) && !VALID_EXPIRATIONS.has(durationSec - 15))
+      !durationIsAllowed
     ) {
       return { ok: false, error: "Tempo de rodada inválido." };
     }
