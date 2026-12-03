@@ -2,7 +2,7 @@
 
 ## Resumo executivo
 
-A auditoria foi realizada de forma autorizada e não destrutiva no repositório `trutrutrutru019-cpu/ai-car-art-studio` e no projeto Supabase `ai-car-art-studio` (`hgvqcuxegfjchdcjvrkq`). A branch de trabalho é `security/hardening-zero-trust`. O projeto recebeu hardening de fronteira HTTP e autenticação administrativa no commit publicado `d900772`.
+A auditoria foi realizada de forma autorizada e não destrutiva no repositório `trutrutrutru019-cpu/ai-car-art-studio` e no projeto Supabase atualmente acessível pelo conector, `ice` (`jucqvcysacxdakxrsejt`). A branch de trabalho é `security/hardening-zero-trust`. O projeto recebeu hardening de fronteira HTTP e autenticação administrativa no commit publicado `d900772`.
 
 A auditoria encontrou e corrigiu exposição de detalhes internos em respostas HTTP, ausência de limites suficientes no proxy de ícones, controles de brute force do login administrativo e divergência do `project_id` local. Também foi aplicada diretamente no Supabase a migration `security_harden_security_definer_execute`, que remove execução direta anônima das funções sensíveis e bloqueia totalmente as funções de trigger para clientes.
 
@@ -16,11 +16,11 @@ Em `src/routes/api/tickers.ts`, mensagens internas foram removidas das respostas
 
 Em `src/lib/admin.server.ts` e `src/lib/admin.functions.ts`, o token administrativo usa comparação constante e HMAC, e o login possui rate limit de cinco tentativas por janela de quinze minutos. Os testes de comparação constante, token e brute force passaram.
 
-Em `supabase/config.toml`, o `project_id` foi corrigido de `hlbwhjpotykcysvdsosv` para `hgvqcuxegfjchdcjvrkq`, que é o projeto realmente auditado.
+Em `supabase/config.toml`, o `project_id` foi corrigido para `jucqvcysacxdakxrsejt`, que é o único projeto listado e autorizado pelo conector atual. O identificador anterior `hgvqcuxegfjchdcjvrkq` não está mais autorizado pelo conector e não deve ser tratado como banco ativo deste checkout.
 
 ## Correção aplicada no Supabase
 
-Foi aplicada a migration `security_harden_security_definer_execute` no projeto `hgvqcuxegfjchdcjvrkq`:
+Foi aplicada a migration `security_harden_security_definer_execute` no projeto `jucqvcysacxdakxrsejt`:
 
 ```sql
 revoke execute on function public.handle_new_user() from anon, authenticated, public;
@@ -45,7 +45,7 @@ Foi identificado um índice ausente para a foreign key `transactions.reviewed_by
 
 As operações financeiras em `src/lib/account.functions.ts` realizam atualizações compensatórias fora de uma transação única. Em concorrência, isso pode causar corrida de saldo, dupla liquidação ou inconsistência após falha parcial. A correção recomendada é mover abertura, liquidação, depósito, saque e revisão para funções RPC transacionais com `update ... where` condicional, bloqueio de linha (`for update` quando apropriado), idempotência e trilha de auditoria.
 
-Os defaults de `wallets` apresentam drift: o banco real foi observado com `icebux = 1000` e `fakebux = 100`, enquanto o schema versionado e partes da aplicação usam outros valores. Esse ponto precisa de decisão explícita de produto, migration de normalização e teste antes de qualquer deploy financeiro.
+Os defaults de `wallets` no banco atualmente conectado foram confirmados como `icebux = 0` e `fakebux = 0`. Há valores diferentes em versões anteriores do schema/relatório e em partes da aplicação; esse drift precisa de decisão explícita de produto, migration de normalização e teste antes de qualquer deploy financeiro.
 
 Ainda faltam testes automatizados contra o banco para provar, com usuários dono, usuário diferente, administrador e `anon`, as operações `select`, `insert`, `update` e `delete` em todas as tabelas sensíveis. A ausência desses testes impede afirmar cobertura completa contra bypass de autorização.
 
