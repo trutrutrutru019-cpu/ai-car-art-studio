@@ -30,6 +30,7 @@ import { AffiliateSolidIcon } from './components/KronoIcons';
 import { AuthPage } from './components/AuthPage';
 import { supabase } from '@/integrations/supabase/client';
 import { toAuthUser } from './utils/authUser';
+import { loadAccount, openRound, settleRound } from '@/lib/account.functions';
 import {
   AutoTradePanel,
   DEFAULT_AUTO_TRADE_CONFIG,
@@ -1326,6 +1327,8 @@ export default function App() {
   const candlesRef = useRef<Candle[]>(candles);
   candlesRef.current = candles;
   const activeTradesRef = useRef<BinaryTrade[]>(activeTrades);
+  const secureOpeningRef = useRef(false);
+  const settlingIdsRef = useRef<Set<string>>(new Set());
   activeTradesRef.current = activeTrades;
   const marketClosedUntilRef = useRef<number | null>(marketClosedUntil);
   marketClosedUntilRef.current = marketClosedUntil;
@@ -1628,6 +1631,7 @@ export default function App() {
 
   // Automatically grant +100 FakeBux on each new calendar day
   useEffect(() => {
+    if (authUser) return;
     const today = getLocalDayKey(nowMs);
     if (today !== fakeBuxLastDay) {
       setFakeBuxLastDay(today);
@@ -1684,6 +1688,36 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!authUser) return;
+    let active = true;
+    loadAccount({ data: {} }).then((snapshot) => {
+      if (!active) return;
+      setBalance(snapshot.icebux);
+      setFakeBuxBalance(snapshot.fakebux);
+      setHistory(snapshot.trades.filter((t) => t.status !== 'OPEN').map((t) => ({
+        id: t.id, symbol: t.symbol, side: t.side, amount: t.amount,
+        payoutRate: snapshot.payoutRate, entryPrice: t.entryPrice,
+        exitPrice: t.exitPrice ?? t.entryPrice, profit: t.profit,
+        status: t.status === 'GANHO' ? 'GANHO' : t.status === 'PERDA' ? 'PERDA' : 'EMPATE',
+        durationSec: Math.max(1, Math.round((new Date(t.expiresAt).getTime() - new Date(t.openedAt).getTime()) / 1000)),
+        openedAt: new Date(t.openedAt).getTime(), closedAt: t.closedAt ? new Date(t.closedAt).getTime() : Date.now(),
+        currency: t.currency as TradingCurrency,
+      })));
+      setActiveTrades(snapshot.trades.filter((t) => t.status === 'OPEN').map((t) => ({
+        id: t.id, symbol: t.symbol, side: t.side, amount: t.amount,
+        payoutRate: snapshot.payoutRate, entryPrice: t.entryPrice,
+        durationSec: Math.max(1, Math.round((new Date(t.expiresAt).getTime() - new Date(t.openedAt).getTime()) / 1000)),
+        openedAt: new Date(t.openedAt).getTime(), expiresAt: new Date(t.expiresAt).getTime(),
+        predeterminedOutcome: 'WIN', targetOffsetPct: 0, winProb: 0.5,
+        bonusApplied: false, penaltyApplied: false, penaltyLevel: 0, penaltyPct: 0,
+        revengeLevel: 0, revengePenaltyPct: 0, regimeApplied: false,
+        currency: t.currency as TradingCurrency, entryCandleTime: Date.now(), isAuto: false,
+      })));
+    }).catch(() => showCornerToast('Não foi possível carregar sua conta no servidor.'));
+    return () => { active = false; };
+  }, [authUser, showCornerToast]);
 
   const handleAuthenticated = useCallback((user: AuthUser, token: string) => {
     setAuthUser(user);
@@ -1922,6 +1956,30 @@ export default function App() {
 
     const expired = activeTrades.filter((t) => nowMs >= t.expiresAt);
     if (expired.length === 0) return;
+
+    if (authUser) {
+      void Promise.all(expired.filter((trade) => !settlingIdsRef.current.has(trade.id)).map(async (trade) => {
+        settlingIdsRef.current.add(trade.id);
+        try {
+          const result = await settleRound({ data: { tradeId: trade.id } });
+          if (!result.ok) return;
+          const closed: ClosedBinaryTrade = {
+            id: trade.id, symbol: trade.symbol, side: trade.side, amount: trade.amount,
+            payoutRate: trade.payoutRate, entryPrice: trade.entryPrice, exitPrice: result.exitPrice,
+            profit: result.profit, status: result.status, durationSec: trade.durationSec,
+            openedAt: trade.openedAt, closedAt: Date.now(), currency: trade.currency,
+          };
+          setBalance(result.icebux); setFakeBuxBalance(result.fakebux);
+          setActiveTrades((prev) => prev.filter((item) => item.id !== trade.id));
+          setHistory((prev) => [closed, ...prev]);
+          setChartSettlementEffect({ id: Date.now(), symbol: closed.symbol, profit: closed.profit,
+            status: closed.status, price: closed.exitPrice, candleTime: candlesRef.current.at(-1)?.time ?? Date.now() });
+          if (closed.profit > 0) setWinEffect({ id: Date.now(), amount: closed.profit });
+        } catch { /* retry on the next tick */ }
+        finally { settlingIdsRef.current.delete(trade.id); }
+      }));
+      return;
+    }
 
     const expiredIds = new Set(expired.map((t) => t.id));
     let icebuxCreditTotal = 0;
@@ -2293,14 +2351,14 @@ export default function App() {
   }, [amountInput]);
 
   const handleOpenBinaryTrade = useCallback(
-    (
+    async (
       side: OrderSide,
       overrides?: {
         amountOverride?: number;
         expirationOverride?: ExpirationSeconds;
         isAuto?: boolean;
       }
-    ): string | null => {
+    ): Promise<string | null> => {
       const now = Date.now();
       if (!overrides?.isAuto) {
         buttonClickHistoryRef.current = buttonClickHistoryRef.current
@@ -2309,6 +2367,40 @@ export default function App() {
       }
 
       setCornerToast(null);
+
+      if (authUser) {
+        if (secureOpeningRef.current || activeTradesRef.current.length > 0) return null;
+        const secureAmount = Number((overrides?.amountOverride ?? numericAmount).toFixed(2));
+        const secureExpiration = overrides?.expirationOverride ?? expirationSec;
+        if (secureAmount < 1) { showCornerToast('Valor mínimo para operar.'); return null; }
+        secureOpeningRef.current = true;
+        try {
+          const result = await openRound({ data: {
+            symbol, side, amount: secureAmount, currency: activeTradingCurrency,
+            expiresAtMs: Date.now() + secureExpiration * 1000,
+          }});
+          if (!result.ok) { showCornerToast(result.error); return null; }
+          setBalance(result.icebux);
+          setFakeBuxBalance(result.fakebux);
+          const openedAt = Date.now();
+          const trade: BinaryTrade = {
+            id: result.tradeId, symbol, side, amount: secureAmount,
+            payoutRate: result.payoutRate, entryPrice: result.entryPrice,
+            durationSec: secureExpiration, openedAt, expiresAt: result.expiresAt,
+            predeterminedOutcome: 'WIN', targetOffsetPct: 0, winProb: 0.5,
+            bonusApplied: false, penaltyApplied: false, penaltyLevel: 0, penaltyPct: 0,
+            revengeLevel: 0, revengePenaltyPct: 0, regimeApplied: false,
+            currency: activeTradingCurrency, entryCandleTime: candlesRef.current.at(-1)?.time ?? openedAt,
+            isAuto: Boolean(overrides?.isAuto),
+          };
+          setActiveTrades((prev) => [trade, ...prev]);
+          setMarketOpenUntil(result.expiresAt);
+          resetObservationCycle(openedAt);
+          playSoundFx(side === 'CALL' ? 'trade_buy' : 'trade_sell');
+          return result.tradeId;
+        } catch { showCornerToast('Erro ao abrir a rodada no servidor.'); return null; }
+        finally { secureOpeningRef.current = false; }
+      }
 
       if (activeTradesRef.current.length > 0) {
         if (!overrides?.isAuto) {
@@ -2483,6 +2575,7 @@ export default function App() {
       housePnL,
       resetObservationCycle,
       showCornerToast,
+      authUser,
     ]
   );
 
@@ -2632,21 +2725,21 @@ export default function App() {
           : 'PUT'
         : autoSession.nextDirection;
 
-    const createdId = handleOpenBinaryTrade(side, {
+    void handleOpenBinaryTrade(side, {
       amountOverride: stake,
       expirationOverride: autoTradeConfig.expirationSec,
       isAuto: true,
-    });
-
-    if (createdId) {
-      autoActiveTradeIdRef.current = createdId;
-      if (autoTradeConfig.directionMode === 'alternate') {
-        setAutoSession((prev) => ({
-          ...prev,
-          nextDirection: side === 'CALL' ? 'PUT' : 'CALL',
-        }));
+    }).then((createdId) => {
+      if (createdId) {
+        autoActiveTradeIdRef.current = createdId;
+        if (autoTradeConfig.directionMode === 'alternate') {
+          setAutoSession((prev) => ({
+            ...prev,
+            nextDirection: side === 'CALL' ? 'PUT' : 'CALL',
+          }));
+        }
       }
-    }
+    });
   }, [
     autoSession.running,
     autoSession.nextStake,
