@@ -29,10 +29,10 @@ import {
   FaUsers,
 } from 'react-icons/fa6';
 import { KronoLogo } from './KronoLogo';
-import heroBanner from '@/assets/art/hero-ice-bg.webp.asset.json';
-import iconUp from '@/assets/art/icon-up.png.asset.json';
-import iconDown from '@/assets/art/icon-down.png.asset.json';
-import trophyArt from '@/assets/art/trophy.png.asset.json';
+const heroBanner = { url: '/brand/hero-ice-bg.svg' };
+const iconUp = { url: '/brand/icon-up.svg' };
+const iconDown = { url: '/brand/icon-down.svg' };
+const trophyArt = { url: '/brand/trophy.svg' };
 import type { AppTheme } from '../types/trading';
 import { playSoundFx } from '../utils/soundFx';
 

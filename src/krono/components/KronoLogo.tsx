@@ -1,4 +1,4 @@
-import iceOptionLogo from '@/assets/art/iceoption-logo-v2.png.asset.json';
+const iceOptionLogo = { url: '/brand/iceoption-logo.svg' };
 
 export function KronoLogo() {
   return (
