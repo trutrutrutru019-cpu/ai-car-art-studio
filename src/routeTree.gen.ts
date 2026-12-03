@@ -10,6 +10,16 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteImport } from './routes/admin'
+import { Route as CoinsRouteImport } from './routes/coins'
+import { Route as CopyTradeRouteImport } from './routes/copy-trade'
+import { Route as FreeMoneyRouteImport } from './routes/free-money'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as RankingRouteImport } from './routes/ranking'
+import { Route as ReferralsRouteImport } from './routes/referrals'
+import { Route as RegisterRouteImport } from './routes/register'
+import { Route as TradingRouteImport } from './routes/trading'
 import { Route as ApiKlinesRouteImport } from './routes/api/klines'
 import { Route as ApiTickersRouteImport } from './routes/api/tickers'
 import { Route as ApiIconAssetRouteImport } from './routes/api/icon/$asset'
@@ -17,6 +27,56 @@ import { Route as ApiIconAssetRouteImport } from './routes/api/icon/$asset'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoinsRoute = CoinsRouteImport.update({
+  id: '/coins',
+  path: '/coins',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CopyTradeRoute = CopyTradeRouteImport.update({
+  id: '/copy-trade',
+  path: '/copy-trade',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FreeMoneyRoute = FreeMoneyRouteImport.update({
+  id: '/free-money',
+  path: '/free-money',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RankingRoute = RankingRouteImport.update({
+  id: '/ranking',
+  path: '/ranking',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReferralsRoute = ReferralsRouteImport.update({
+  id: '/referrals',
+  path: '/referrals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TradingRoute = TradingRouteImport.update({
+  id: '/trading',
+  path: '/trading',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiKlinesRoute = ApiKlinesRouteImport.update({
@@ -37,12 +97,32 @@ const ApiIconAssetRoute = ApiIconAssetRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/coins': typeof CoinsRoute
+  '/copy-trade': typeof CopyTradeRoute
+  '/free-money': typeof FreeMoneyRoute
+  '/login': typeof LoginRoute
+  '/profile': typeof ProfileRoute
+  '/ranking': typeof RankingRoute
+  '/referrals': typeof ReferralsRoute
+  '/register': typeof RegisterRoute
+  '/trading': typeof TradingRoute
   '/api/klines': typeof ApiKlinesRoute
   '/api/tickers': typeof ApiTickersRoute
   '/api/icon/$asset': typeof ApiIconAssetRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/coins': typeof CoinsRoute
+  '/copy-trade': typeof CopyTradeRoute
+  '/free-money': typeof FreeMoneyRoute
+  '/login': typeof LoginRoute
+  '/profile': typeof ProfileRoute
+  '/ranking': typeof RankingRoute
+  '/referrals': typeof ReferralsRoute
+  '/register': typeof RegisterRoute
+  '/trading': typeof TradingRoute
   '/api/klines': typeof ApiKlinesRoute
   '/api/tickers': typeof ApiTickersRoute
   '/api/icon/$asset': typeof ApiIconAssetRoute
@@ -50,20 +130,83 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRoute
+  '/coins': typeof CoinsRoute
+  '/copy-trade': typeof CopyTradeRoute
+  '/free-money': typeof FreeMoneyRoute
+  '/login': typeof LoginRoute
+  '/profile': typeof ProfileRoute
+  '/ranking': typeof RankingRoute
+  '/referrals': typeof ReferralsRoute
+  '/register': typeof RegisterRoute
+  '/trading': typeof TradingRoute
   '/api/klines': typeof ApiKlinesRoute
   '/api/tickers': typeof ApiTickersRoute
   '/api/icon/$asset': typeof ApiIconAssetRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api/klines' | '/api/tickers' | '/api/icon/$asset'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/coins'
+    | '/copy-trade'
+    | '/free-money'
+    | '/login'
+    | '/profile'
+    | '/ranking'
+    | '/referrals'
+    | '/register'
+    | '/trading'
+    | '/api/klines'
+    | '/api/tickers'
+    | '/api/icon/$asset'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/klines' | '/api/tickers' | '/api/icon/$asset'
-  id: '__root__' | '/' | '/api/klines' | '/api/tickers' | '/api/icon/$asset'
+  to:
+    | '/'
+    | '/admin'
+    | '/coins'
+    | '/copy-trade'
+    | '/free-money'
+    | '/login'
+    | '/profile'
+    | '/ranking'
+    | '/referrals'
+    | '/register'
+    | '/trading'
+    | '/api/klines'
+    | '/api/tickers'
+    | '/api/icon/$asset'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/coins'
+    | '/copy-trade'
+    | '/free-money'
+    | '/login'
+    | '/profile'
+    | '/ranking'
+    | '/referrals'
+    | '/register'
+    | '/trading'
+    | '/api/klines'
+    | '/api/tickers'
+    | '/api/icon/$asset'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRoute: typeof AdminRoute
+  CoinsRoute: typeof CoinsRoute
+  CopyTradeRoute: typeof CopyTradeRoute
+  FreeMoneyRoute: typeof FreeMoneyRoute
+  LoginRoute: typeof LoginRoute
+  ProfileRoute: typeof ProfileRoute
+  RankingRoute: typeof RankingRoute
+  ReferralsRoute: typeof ReferralsRoute
+  RegisterRoute: typeof RegisterRoute
+  TradingRoute: typeof TradingRoute
   ApiKlinesRoute: typeof ApiKlinesRoute
   ApiTickersRoute: typeof ApiTickersRoute
   ApiIconAssetRoute: typeof ApiIconAssetRoute
@@ -76,6 +219,76 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/coins': {
+      id: '/coins'
+      path: '/coins'
+      fullPath: '/coins'
+      preLoaderRoute: typeof CoinsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/copy-trade': {
+      id: '/copy-trade'
+      path: '/copy-trade'
+      fullPath: '/copy-trade'
+      preLoaderRoute: typeof CopyTradeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/free-money': {
+      id: '/free-money'
+      path: '/free-money'
+      fullPath: '/free-money'
+      preLoaderRoute: typeof FreeMoneyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ranking': {
+      id: '/ranking'
+      path: '/ranking'
+      fullPath: '/ranking'
+      preLoaderRoute: typeof RankingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/referrals': {
+      id: '/referrals'
+      path: '/referrals'
+      fullPath: '/referrals'
+      preLoaderRoute: typeof ReferralsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/trading': {
+      id: '/trading'
+      path: '/trading'
+      fullPath: '/trading'
+      preLoaderRoute: typeof TradingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/klines': {
@@ -104,6 +317,16 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRoute: AdminRoute,
+  CoinsRoute: CoinsRoute,
+  CopyTradeRoute: CopyTradeRoute,
+  FreeMoneyRoute: FreeMoneyRoute,
+  LoginRoute: LoginRoute,
+  ProfileRoute: ProfileRoute,
+  RankingRoute: RankingRoute,
+  ReferralsRoute: ReferralsRoute,
+  RegisterRoute: RegisterRoute,
+  TradingRoute: TradingRoute,
   ApiKlinesRoute: ApiKlinesRoute,
   ApiTickersRoute: ApiTickersRoute,
   ApiIconAssetRoute: ApiIconAssetRoute,
