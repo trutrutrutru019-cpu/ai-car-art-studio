@@ -6,11 +6,24 @@
 create extension if not exists pgcrypto;
 
 -- -----------------------------------------------------------------------------
--- Tipos e funções de segurança
+-- Tipos base
 -- -----------------------------------------------------------------------------
 do $$ begin
   create type public.app_role as enum ('admin', 'user');
 exception when duplicate_object then null; end $$;
+
+-- user_roles precisa existir antes de has_role ser compilada.
+create table if not exists public.user_roles (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  role public.app_role not null default 'user',
+  created_at timestamptz not null default now(),
+  unique (user_id, role)
+);
+
+-- -----------------------------------------------------------------------------
+-- Tipos e funções de segurança
+-- -----------------------------------------------------------------------------
 
 create or replace function public.has_role(_user_id uuid, _role public.app_role)
 returns boolean
