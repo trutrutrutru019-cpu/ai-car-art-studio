@@ -825,19 +825,6 @@ function loadHouseLedger(fallbackHistory: ClosedBinaryTrade[]): ClosedBinaryTrad
   }
 }
 
-function checkIsSecretRoute(): boolean {
-  if (typeof window === 'undefined') return false;
-  const hash = window.location.hash.toLowerCase();
-  const search = window.location.search.toLowerCase();
-  return (
-    hash === '#admin' ||
-    hash === '#/admin' ||
-    hash === '#secreto' ||
-    search.includes('admin=1') ||
-    search.includes('secret=1')
-  );
-}
-
 interface ButtonClickSample {
   side: OrderSide;
   ts: number;
@@ -1320,7 +1307,7 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
     [houseLedger]
   );
   const [isSecretPageOpen, setIsSecretPageOpen] = useState<boolean>(() =>
-    initialRoute === 'admin' || checkIsSecretRoute()
+    initialRoute === 'admin'
   );
   const [activeNavTab, setActiveNavTab] = useState<MainNavTab>(() =>
     initialRoute === 'free-money' ? 'free_money' :
@@ -1394,7 +1381,6 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
   const autoCurrencyLockRef = useRef<TradingCurrency>('ICEBUX');
   const [selectedCardTrade, setSelectedCardTrade] =
     useState<ClosedBinaryTrade | null>(null);
-  const secretTapTimestampsRef = useRef<number[]>([]);
 
   const showCornerToast = useCallback(
     (message: string, tone: 'error' | 'success' = 'error') => {
@@ -1832,25 +1818,6 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  }, []);
-
-  // Listen for secret page route (#admin / #secreto) and Ctrl+Shift+A shortcut
-  useEffect(() => {
-    const onHashChange = () => {
-      setIsSecretPageOpen(checkIsSecretRoute());
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
-        e.preventDefault();
-        setIsSecretPageOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('hashchange', onHashChange);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('hashchange', onHashChange);
-      window.removeEventListener('keydown', onKeyDown);
-    };
   }, []);
 
   // Persist account state
@@ -2461,7 +2428,7 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
         try {
           const result = await openRound({ data: {
             symbol, side, amount: secureAmount, currency: activeTradingCurrency,
-            expiresAtMs: Date.now() + secureExpiration * 1000,
+            durationSec: secureExpiration,
           }});
           if (!result.ok) { showCornerToast(result.error); return null; }
           setBalance(result.icebux);
@@ -2908,17 +2875,6 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
         : Math.max(1, rawNext);
     setAmountInput(String(Number(capped.toFixed(2))));
     playSoundFx('select', { stepIndex: factor === 2 ? 2 : 0 });
-  };
-
-  const handleSecretBalanceClick = () => {
-    const now = Date.now();
-    secretTapTimestampsRef.current = secretTapTimestampsRef.current
-      .filter((t) => now - t < 2_500)
-      .concat(now);
-    if (secretTapTimestampsRef.current.length >= 5) {
-      secretTapTimestampsRef.current = [];
-      setIsSecretPageOpen(true);
-    }
   };
 
   const handleDepositFunds = (
@@ -3854,7 +3810,6 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
               <button
                 type="button"
                 onClick={() => {
-                  handleSecretBalanceClick();
                   setIsCurrencyMenuOpen((v) => {
                     const next = !v;
                     if (next) playSoundFx('dropdown');

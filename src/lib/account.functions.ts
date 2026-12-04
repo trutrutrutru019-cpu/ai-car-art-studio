@@ -212,10 +212,10 @@ export const openRound = createServerFn({ method: "POST" })
     const side = data.side;
     const currency = data.currency;
     const amount = typeof data.amount === "number" ? data.amount : Number.NaN;
-    const expiresAtMs = typeof data.expiresAtMs === "number" ? data.expiresAtMs : Number.NaN;
+    const durationSec = typeof data.durationSec === "number" ? data.durationSec : Number.NaN;
     if (!MARKET_SYMBOLS[symbol] || !VALID_SIDES.has(String(side)) ||
         !VALID_CURRENCIES.has(String(currency)) || !Number.isFinite(amount) ||
-        !Number.isFinite(expiresAtMs)) {
+        !Number.isFinite(durationSec)) {
       throw new Error("Invalid round input");
     }
     return {
@@ -223,7 +223,7 @@ export const openRound = createServerFn({ method: "POST" })
       side: side as "CALL" | "PUT",
       amount,
       currency: currency as "ICEBUX" | "FAKEBUX",
-      expiresAtMs,
+      durationSec,
     };
   })
   .handler(async ({ data, context }): Promise<OpenRoundResult> => {
@@ -236,18 +236,11 @@ export const openRound = createServerFn({ method: "POST" })
     }
 
     const now = Date.now();
-    const durationSec = Math.round((data.expiresAtMs - now) / 1000);
-    const durationIsAllowed = [...VALID_EXPIRATIONS].some(
-      (allowed) => Math.abs(durationSec - allowed) <= 2
-    );
-    if (
-      !Number.isFinite(data.expiresAtMs) ||
-      data.expiresAtMs <= now + 900 ||
-      data.expiresAtMs > now + 15 * 60 * 1000 ||
-      !durationIsAllowed
-    ) {
+    const durationSec = Math.round(data.durationSec);
+    if (!Number.isInteger(data.durationSec) || !VALID_EXPIRATIONS.has(durationSec)) {
       return { ok: false, error: "Tempo de rodada inválido." };
     }
+    const expiresAtMs = now + durationSec * 1000;
 
     const price = await readRealPrice(marketSymbol);
     if (!price) return { ok: false, error: "Não foi possível ler o preço real do mercado." };
@@ -290,7 +283,7 @@ export const openRound = createServerFn({ method: "POST" })
         payout_rate: PAYOUT_RATE,
         entry_price: price.price,
         currency: data.currency,
-        expires_at: new Date(data.expiresAtMs).toISOString(),
+        expires_at: new Date(expiresAtMs).toISOString(),
         price_source: price.source,
       })
       .select("id,settlement_hash")
@@ -313,7 +306,7 @@ export const openRound = createServerFn({ method: "POST" })
       ok: true,
       tradeId: created.id,
       entryPrice: price.price,
-      expiresAt: data.expiresAtMs,
+      expiresAt: expiresAtMs,
       payoutRate: PAYOUT_RATE,
       settlementHash: created.settlement_hash,
       icebux: num(data.currency === "FAKEBUX" ? walletRow?.icebux : next),

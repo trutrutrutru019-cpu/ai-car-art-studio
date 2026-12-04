@@ -10,7 +10,6 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AdminRouteImport } from './routes/admin'
 import { Route as CoinsRouteImport } from './routes/coins'
 import { Route as CopyTradeRouteImport } from './routes/copy-trade'
 import { Route as FreeMoneyRouteImport } from './routes/free-money'
@@ -22,16 +21,12 @@ import { Route as RegisterRouteImport } from './routes/register'
 import { Route as TradingRouteImport } from './routes/trading'
 import { Route as ApiKlinesRouteImport } from './routes/api/klines'
 import { Route as ApiTickersRouteImport } from './routes/api/tickers'
+import { Route as Control81866fbf6fb2490eA665Fb5e232b0b7aRouteImport } from './routes/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
 import { Route as ApiIconAssetRouteImport } from './routes/api/icon/$asset'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminRoute = AdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CoinsRoute = CoinsRouteImport.update({
@@ -89,6 +84,12 @@ const ApiTickersRoute = ApiTickersRouteImport.update({
   path: '/api/tickers',
   getParentRoute: () => rootRouteImport,
 } as any)
+const Control81866fbf6fb2490eA665Fb5e232b0b7aRoute =
+  Control81866fbf6fb2490eA665Fb5e232b0b7aRouteImport.update({
+    id: '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a',
+    path: '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiIconAssetRoute = ApiIconAssetRouteImport.update({
   id: '/api/icon/$asset',
   path: '/api/icon/$asset',
@@ -97,7 +98,6 @@ const ApiIconAssetRoute = ApiIconAssetRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
   '/coins': typeof CoinsRoute
   '/copy-trade': typeof CopyTradeRoute
   '/free-money': typeof FreeMoneyRoute
@@ -109,11 +109,11 @@ export interface FileRoutesByFullPath {
   '/trading': typeof TradingRoute
   '/api/klines': typeof ApiKlinesRoute
   '/api/tickers': typeof ApiTickersRoute
+  '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a': typeof Control81866fbf6fb2490eA665Fb5e232b0b7aRoute
   '/api/icon/$asset': typeof ApiIconAssetRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
   '/coins': typeof CoinsRoute
   '/copy-trade': typeof CopyTradeRoute
   '/free-money': typeof FreeMoneyRoute
@@ -125,12 +125,12 @@ export interface FileRoutesByTo {
   '/trading': typeof TradingRoute
   '/api/klines': typeof ApiKlinesRoute
   '/api/tickers': typeof ApiTickersRoute
+  '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a': typeof Control81866fbf6fb2490eA665Fb5e232b0b7aRoute
   '/api/icon/$asset': typeof ApiIconAssetRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
   '/coins': typeof CoinsRoute
   '/copy-trade': typeof CopyTradeRoute
   '/free-money': typeof FreeMoneyRoute
@@ -142,13 +142,13 @@ export interface FileRoutesById {
   '/trading': typeof TradingRoute
   '/api/klines': typeof ApiKlinesRoute
   '/api/tickers': typeof ApiTickersRoute
+  '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a': typeof Control81866fbf6fb2490eA665Fb5e232b0b7aRoute
   '/api/icon/$asset': typeof ApiIconAssetRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/admin'
     | '/coins'
     | '/copy-trade'
     | '/free-money'
@@ -160,11 +160,11 @@ export interface FileRouteTypes {
     | '/trading'
     | '/api/klines'
     | '/api/tickers'
+    | '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
     | '/api/icon/$asset'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/admin'
     | '/coins'
     | '/copy-trade'
     | '/free-money'
@@ -176,11 +176,11 @@ export interface FileRouteTypes {
     | '/trading'
     | '/api/klines'
     | '/api/tickers'
+    | '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
     | '/api/icon/$asset'
   id:
     | '__root__'
     | '/'
-    | '/admin'
     | '/coins'
     | '/copy-trade'
     | '/free-money'
@@ -192,12 +192,12 @@ export interface FileRouteTypes {
     | '/trading'
     | '/api/klines'
     | '/api/tickers'
+    | '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
     | '/api/icon/$asset'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AdminRoute: typeof AdminRoute
   CoinsRoute: typeof CoinsRoute
   CopyTradeRoute: typeof CopyTradeRoute
   FreeMoneyRoute: typeof FreeMoneyRoute
@@ -209,6 +209,7 @@ export interface RootRouteChildren {
   TradingRoute: typeof TradingRoute
   ApiKlinesRoute: typeof ApiKlinesRoute
   ApiTickersRoute: typeof ApiTickersRoute
+  Control81866fbf6fb2490eA665Fb5e232b0b7aRoute: typeof Control81866fbf6fb2490eA665Fb5e232b0b7aRoute
   ApiIconAssetRoute: typeof ApiIconAssetRoute
 }
 
@@ -219,13 +220,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin': {
-      id: '/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/coins': {
@@ -305,6 +299,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTickersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a': {
+      id: '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
+      path: '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
+      fullPath: '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
+      preLoaderRoute: typeof Control81866fbf6fb2490eA665Fb5e232b0b7aRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/icon/$asset': {
       id: '/api/icon/$asset'
       path: '/api/icon/$asset'
@@ -317,7 +318,6 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AdminRoute: AdminRoute,
   CoinsRoute: CoinsRoute,
   CopyTradeRoute: CopyTradeRoute,
   FreeMoneyRoute: FreeMoneyRoute,
@@ -329,6 +329,8 @@ const rootRouteChildren: RootRouteChildren = {
   TradingRoute: TradingRoute,
   ApiKlinesRoute: ApiKlinesRoute,
   ApiTickersRoute: ApiTickersRoute,
+  Control81866fbf6fb2490eA665Fb5e232b0b7aRoute:
+    Control81866fbf6fb2490eA665Fb5e232b0b7aRoute,
   ApiIconAssetRoute: ApiIconAssetRoute,
 }
 export const routeTree = rootRouteImport

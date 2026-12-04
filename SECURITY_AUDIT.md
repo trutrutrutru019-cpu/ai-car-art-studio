@@ -16,6 +16,8 @@ Em `src/routes/api/tickers.ts`, mensagens internas foram removidas das respostas
 
 Em `src/lib/admin.server.ts` e `src/lib/admin.functions.ts`, o token administrativo usa comparação constante e HMAC, e o login possui rate limit de cinco tentativas por janela de quinze minutos. Os testes de comparação constante, token e brute force passaram.
 
+O painel administrativo deixou de ter rota pública `/admin`, hash, query string, atalho de teclado ou gesto de múltiplos toques. Ele usa um caminho UUID não indexado, mas esse caminho é apenas uma camada de ocultação: o acesso real continua exigindo chave do painel, senha, PIN e token HMAC validados no servidor. Nenhum valor dessas credenciais é enviado ao bundle inicial ou armazenado no frontend.
+
 Em `supabase/config.toml`, o `project_id` foi corrigido para `jucqvcysacxdakxrsejt`, que é o único projeto listado e autorizado pelo conector atual. O identificador anterior `hgvqcuxegfjchdcjvrkq` não está mais autorizado pelo conector e não deve ser tratado como banco ativo deste checkout.
 
 ## Correção aplicada no Supabase
