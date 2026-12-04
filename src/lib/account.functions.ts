@@ -36,10 +36,21 @@ const num = (value: unknown): number => {
 type PriceResult = { price: number; source: string } | null;
 
 async function readRealPrice(marketSymbol: string): Promise<PriceResult> {
-  const tickers = await fetchTickersFromExchanges();
-  const info = tickers[marketSymbol];
-  if (!info || !Number.isFinite(info.price) || info.price <= 0) return null;
-  return { price: info.price, source: "binance" };
+  // Exchange APIs can fail independently of the authenticated account. A
+  // short retry prevents transient upstream errors from blocking valid rounds.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const tickers = await fetchTickersFromExchanges();
+      const info = tickers[marketSymbol];
+      if (info && Number.isFinite(info.price) && info.price > 0) {
+        return { price: info.price, source: "aggregated-exchange" };
+      }
+    } catch {
+      // Retry once; never fabricate an entry price on the server.
+    }
+    if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 120));
+  }
+  return null;
 }
 
 export type AccountSnapshot = {

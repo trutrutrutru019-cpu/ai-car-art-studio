@@ -17,7 +17,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { PAIR_CONFIGS, formatUsd } from '../services/marketFeed';
+import { normalizeCandleSeries, PAIR_CONFIGS, formatUsd } from '../services/marketFeed';
 import type {
   AppTheme,
   BinaryTrade,
@@ -608,7 +608,14 @@ export function TradingChart({
       return;
     }
 
-    const last = candles[candles.length - 1];
+    const safeCandles = normalizeCandleSeries(candles, symbol, 1);
+    if (safeCandles.length === 0) {
+      prevLenRef.current = 0;
+      prevLastTimeRef.current = 0;
+      return;
+    }
+
+    const last = safeCandles[safeCandles.length - 1];
     if (
       !last ||
       !Number.isFinite(last.time) ||
@@ -629,12 +636,12 @@ export function TradingChart({
     const isNewDataset =
       prevSymbolRef.current !== symbol ||
       prevLenRef.current === 0 ||
-      Math.abs(candles.length - prevLenRef.current) > 2 ||
+      Math.abs(safeCandles.length - prevLenRef.current) > 2 ||
       lastTimeSec < prevLastTimeRef.current;
 
     if (isNewDataset) {
       const deduped = new Map<number, Candle>();
-      for (const c of candles) {
+      for (const c of safeCandles) {
         if (
           !Number.isFinite(c.time) ||
           c.time <= 0 ||
@@ -714,7 +721,7 @@ export function TradingChart({
       priceLineColor: isBullNow ? '#22C55E' : '#EF4444',
     });
 
-    prevLenRef.current = candles.length;
+    prevLenRef.current = safeCandles.length;
   }, [candles, symbol, applyStandardAutoFit]);
 
   // Draw active Entry price lines for open binary trades on this pair

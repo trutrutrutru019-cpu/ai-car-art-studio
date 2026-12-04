@@ -330,6 +330,48 @@ function isValidCandle(c: Candle | undefined | null): c is Candle {
   );
 }
 
+/** Keep one coherent price regime before passing data to the chart. */
+export function normalizeCandleSeries(
+  input: Candle[] | undefined,
+  symbol: PairSymbol,
+  minimum = 24
+): Candle[] {
+  if (!Array.isArray(input)) return [];
+  const byTime = new Map<number, Candle>();
+  for (const raw of input) {
+    if (!isValidCandle(raw)) continue;
+    const time = Math.floor(raw.time / 1000) * 1000;
+    byTime.set(time, {
+      time,
+      open: raw.open,
+      high: Math.max(raw.high, raw.open, raw.close),
+      low: Math.min(raw.low, raw.open, raw.close),
+      close: raw.close,
+      volume: Number.isFinite(raw.volume) && raw.volume >= 0 ? raw.volume : 0,
+    });
+  }
+
+  const ordered = [...byTime.values()].sort((a, b) => a.time - b.time);
+  if (ordered.length === 0) return [];
+  const closes = ordered.map((c) => c.close).sort((a, b) => a - b);
+  const median = closes[Math.floor(closes.length / 2)];
+  const reference = Number.isFinite(median) && median > 0 ? median : FALLBACK_PRICES[symbol];
+  const regimeSafe = ordered.filter(
+    (c) => c.close >= reference / 4 && c.close <= reference * 4
+  );
+
+  const coherent: Candle[] = [];
+  for (const candle of regimeSafe) {
+    const previous = coherent.at(-1);
+    // Isolated 2x spikes are provider/data errors, not a valid 15m move.
+    if (previous && (candle.close < previous.close * 0.5 || candle.close > previous.close * 2)) {
+      continue;
+    }
+    coherent.push(candle);
+  }
+  return coherent.length >= Math.min(minimum, ordered.length) ? coherent : [];
+}
+
 export async function fetchRealKlines(
   symbol: PairSymbol,
   timeframe: Timeframe = '15m',
@@ -338,7 +380,7 @@ export async function fetchRealKlines(
   const cfg = PAIR_CONFIGS[symbol];
   const res = await fetch(
     `/api/klines?symbol=${cfg.binanceSymbol}&interval=${timeframe}&limit=${limit}`,
-    { cache: 'no-store' }
+    { cache: 'no-store', signal: AbortSignal.timeout(6500) }
   );
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`);
@@ -348,25 +390,13 @@ export async function fetchRealKlines(
     throw new Error('Empty candles response');
   }
 
-  const sanitized = data.candles
-    .filter(isValidCandle)
-    .map((c) => ({
-      time: c.time,
-      open: c.open,
-      high: Math.max(c.high, c.open, c.close),
-      low: Math.min(c.low, c.open, c.close),
-      close: c.close,
-      volume: Number.isFinite(c.volume) && c.volume >= 0 ? c.volume : 0,
-    }))
-    .sort((a, b) => a.time - b.time);
+  const sanitized = normalizeCandleSeries(data.candles, symbol, 1);
 
   if (sanitized.length === 0) {
     throw new Error('Empty candles response');
   }
-  const history = sanitized.length >= 24
-    ? sanitized
-    : [...createFallbackCandles(symbol, 24 - sanitized.length), ...sanitized];
-  return { candles: history, source: data.source };
+  // Never concatenate fallback candles from another price regime.
+  return { candles: sanitized, source: data.source };
 }
 
 export async function fetchRealTickers(): Promise<Partial<Record<PairSymbol, TickerInfo>>> {
