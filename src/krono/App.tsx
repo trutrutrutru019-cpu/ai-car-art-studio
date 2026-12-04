@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from '@tanstack/react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   FaArrowTrendDown,
@@ -137,6 +138,7 @@ import type {
   UserProfile,
   WalletTransaction,
 } from './types/trading';
+import { APP_ROUTE_PATHS, type AppRoute } from './routes';
 
 const INITIAL_BALANCE = 0;
 const MARKET_COOLDOWN_MS = 18_000; // 18s CLOSED window: candles move, nobody can trade
@@ -823,19 +825,6 @@ function loadHouseLedger(fallbackHistory: ClosedBinaryTrade[]): ClosedBinaryTrad
   }
 }
 
-function checkIsSecretRoute(): boolean {
-  if (typeof window === 'undefined') return false;
-  const hash = window.location.hash.toLowerCase();
-  const search = window.location.search.toLowerCase();
-  return (
-    hash === '#admin' ||
-    hash === '#/admin' ||
-    hash === '#secreto' ||
-    search.includes('admin=1') ||
-    search.includes('secret=1')
-  );
-}
-
 interface ButtonClickSample {
   side: OrderSide;
   ts: number;
@@ -1220,13 +1209,32 @@ function PerimeterTimerBorder({
   );
 }
 
-export default function App() {
+export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRoute }) {
+  const navigate = useNavigate();
+  const navigateTo = useCallback(
+    (route: AppRoute) => {
+      void navigate({ to: APP_ROUTE_PATHS[route] });
+    },
+    [navigate]
+  );
+  const navigateToTab = useCallback(
+    (tab: MainNavTab) => {
+      if (tab === 'trading' || tab === 'copy' || tab === 'referrals' || tab === 'coins' || tab === 'free_money' || tab === 'ranking' || tab === 'profile') {
+        navigateTo(tab === 'free_money' ? 'free-money' : tab);
+      }
+    },
+    [navigateTo]
+  );
   const initialStored = useMemo(() => loadStoredState(), []);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
-  const [unauthView, setUnauthView] = useState<'landing' | 'auth'>('landing');
-  const [authInitialMode, setAuthInitialMode] = useState<'register' | 'login'>('login');
+  const [unauthView, setUnauthView] = useState<'landing' | 'auth'>(
+    initialRoute === 'landing' ? 'landing' : 'auth'
+  );
+  const [authInitialMode, setAuthInitialMode] = useState<'register' | 'login'>(
+    initialRoute === 'register' ? 'register' : 'login'
+  );
 
   const [symbol, setSymbol] = useState<PairSymbol>('BTC/USDT');
 
@@ -1299,9 +1307,14 @@ export default function App() {
     [houseLedger]
   );
   const [isSecretPageOpen, setIsSecretPageOpen] = useState<boolean>(() =>
-    checkIsSecretRoute()
+    initialRoute === 'admin'
   );
-  const [activeNavTab, setActiveNavTab] = useState<MainNavTab>('trading');
+  const [activeNavTab, setActiveNavTab] = useState<MainNavTab>(() =>
+    initialRoute === 'free-money' ? 'free_money' :
+    initialRoute === 'copy' || initialRoute === 'referrals' || initialRoute === 'coins' || initialRoute === 'ranking' || initialRoute === 'profile' || initialRoute === 'trading'
+      ? initialRoute
+      : 'trading'
+  );
   const [activeCopies, setActiveCopies] = useState<ActiveCopyPosition[]>(() =>
     loadActiveCopies()
   );
@@ -1368,7 +1381,6 @@ export default function App() {
   const autoCurrencyLockRef = useRef<TradingCurrency>('ICEBUX');
   const [selectedCardTrade, setSelectedCardTrade] =
     useState<ClosedBinaryTrade | null>(null);
-  const secretTapTimestampsRef = useRef<number[]>([]);
 
   const showCornerToast = useCallback(
     (message: string, tone: 'error' | 'success' = 'error') => {
@@ -1788,7 +1800,8 @@ export default function App() {
           : prev.username,
     }));
     setActiveNavTab('trading');
-  }, []);
+    navigateTo('trading');
+  }, [navigateTo]);
 
   const handleLogout = useCallback(async () => {
     try {
@@ -1800,29 +1813,11 @@ export default function App() {
     setAuthToken(null);
     setUnauthView('landing');
     setIsSettingsOpen(false);
-  }, [authToken]);
+    navigateTo('landing');
+  }, [authToken, navigateTo]);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  }, []);
-
-  // Listen for secret page route (#admin / #secreto) and Ctrl+Shift+A shortcut
-  useEffect(() => {
-    const onHashChange = () => {
-      setIsSecretPageOpen(checkIsSecretRoute());
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
-        e.preventDefault();
-        setIsSecretPageOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('hashchange', onHashChange);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      window.removeEventListener('hashchange', onHashChange);
-      window.removeEventListener('keydown', onKeyDown);
-    };
   }, []);
 
   // Persist account state
@@ -2433,7 +2428,7 @@ export default function App() {
         try {
           const result = await openRound({ data: {
             symbol, side, amount: secureAmount, currency: activeTradingCurrency,
-            expiresAtMs: Date.now() + secureExpiration * 1000,
+            durationSec: secureExpiration,
           }});
           if (!result.ok) { showCornerToast(result.error); return null; }
           setBalance(result.icebux);
@@ -2880,17 +2875,6 @@ export default function App() {
         : Math.max(1, rawNext);
     setAmountInput(String(Number(capped.toFixed(2))));
     playSoundFx('select', { stepIndex: factor === 2 ? 2 : 0 });
-  };
-
-  const handleSecretBalanceClick = () => {
-    const now = Date.now();
-    secretTapTimestampsRef.current = secretTapTimestampsRef.current
-      .filter((t) => now - t < 2_500)
-      .concat(now);
-    if (secretTapTimestampsRef.current.length >= 5) {
-      secretTapTimestampsRef.current = [];
-      setIsSecretPageOpen(true);
-    }
   };
 
   const handleDepositFunds = (
@@ -3604,17 +3588,22 @@ export default function App() {
             onOpenLogin={() => {
               setAuthInitialMode('login');
               setUnauthView('auth');
+              navigateTo('login');
             }}
             onOpenRegister={() => {
               setAuthInitialMode('register');
               setUnauthView('auth');
+              navigateTo('register');
             }}
           />
         ) : (
           <AuthPage
             key={authInitialMode}
             initialMode={authInitialMode}
-            onBack={() => setUnauthView('landing')}
+            onBack={() => {
+              setUnauthView('landing');
+              navigateTo('landing');
+            }}
             onAuthenticated={handleAuthenticated}
           />
         )}
@@ -3639,7 +3628,10 @@ export default function App() {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => setActiveNavTab('trading')}
+            onClick={() => {
+              setActiveNavTab('trading');
+              navigateToTab('trading');
+            }}
             aria-label="IceOption Início"
             className="inline-flex items-center transition-opacity hover:opacity-85 cursor-pointer"
           >
@@ -3714,6 +3706,7 @@ export default function App() {
                       playSoundFx('nav');
                     }
                     setActiveNavTab(tab.id);
+                    navigateToTab(tab.id);
                   }}
                   className={`group relative inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                     active
@@ -3817,7 +3810,6 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  handleSecretBalanceClick();
                   setIsCurrencyMenuOpen((v) => {
                     const next = !v;
                     if (next) playSoundFx('dropdown');
@@ -3906,6 +3898,7 @@ export default function App() {
                         activeNavTab === 'free_money'
                       ) {
                         setActiveNavTab('trading');
+                        navigateToTab('trading');
                       }
                       setIsCurrencyMenuOpen(false);
                     }}
@@ -3938,6 +3931,7 @@ export default function App() {
             onClick={() => {
               if (activeNavTab !== 'profile') playSoundFx('nav');
               setActiveNavTab('profile');
+              navigateToTab('profile');
             }}
             aria-label="Meu Perfil"
             className={`flex h-8 items-center gap-2 rounded-lg px-2.5 transition-all active:scale-[0.98] cursor-pointer ${
@@ -4150,7 +4144,10 @@ export default function App() {
             playSoundFx('modal_open');
             setWalletModalTab('deposit');
           }}
-          onBackToTrading={() => setActiveNavTab('trading')}
+          onBackToTrading={() => {
+            setActiveNavTab('trading');
+            navigateToTab('trading');
+          }}
           onLogout={handleLogout}
           onNotify={showCornerToast}
         />

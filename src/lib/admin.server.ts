@@ -2,6 +2,11 @@
 // Files matching **/*.server.* are blocked from client bundles by the build.
 
 const TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes of activity per sign-in
+const ADMIN_FAILURE_WINDOW_MS = 15 * 60 * 1000;
+const ADMIN_MAX_FAILURES = 5;
+
+type FailureBucket = { count: number; firstFailureAt: number; blockedUntil: number };
+const failedAdminAttempts = new Map<string, FailureBucket>();
 
 function encodeHex(bytes: Uint8Array): string {
   let out = "";
@@ -25,7 +30,7 @@ async function hmacHex(secret: string, payload: string): Promise<string> {
     enc.encode(secret),
     { name: "HMAC", hash: "SHA-256" },
     false,
-    ["sign"]
+    ["sign"],
   );
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(payload));
   return encodeHex(new Uint8Array(sig));
@@ -66,11 +71,24 @@ export function readAdminSecretState(): AdminSecretState {
  * Checks the secret address key + password + PIN entirely on the server.
  * Fails closed: if any credential is missing, nobody gets in.
  */
-export async function checkAdminCredentials(input: {
-  key: string;
-  password: string;
-  pin: string;
-}): Promise<boolean> {
+export async function checkAdminCredentials(
+  input: {
+    key: string;
+    password: string;
+    pin: string;
+  },
+  rateLimitKey = "unknown",
+): Promise<boolean> {
+  const now = Date.now();
+  for (const [key, bucket] of failedAdminAttempts) {
+    if (bucket.blockedUntil <= now && now - bucket.firstFailureAt > ADMIN_FAILURE_WINDOW_MS) {
+      failedAdminAttempts.delete(key);
+    }
+  }
+
+  const existing = failedAdminAttempts.get(rateLimitKey);
+  if (existing && existing.blockedUntil > now) return false;
+
   const key = readEnv("ADMIN_PANEL_KEY");
   const password = readEnv("ADMIN_PASSWORD");
   const pin = readEnv("ADMIN_PIN");
@@ -79,7 +97,19 @@ export async function checkAdminCredentials(input: {
   const okKey = timingSafeEqual(key, String(input.key ?? ""));
   const okPassword = timingSafeEqual(password, String(input.password ?? ""));
   const okPin = timingSafeEqual(pin, String(input.pin ?? ""));
-  return okKey && okPassword && okPin;
+  if (okKey && okPassword && okPin) {
+    failedAdminAttempts.delete(rateLimitKey);
+    return true;
+  }
+
+  const bucket =
+    existing && now - existing.firstFailureAt <= ADMIN_FAILURE_WINDOW_MS
+      ? existing
+      : { count: 0, firstFailureAt: now, blockedUntil: 0 };
+  bucket.count += 1;
+  if (bucket.count >= ADMIN_MAX_FAILURES) bucket.blockedUntil = now + ADMIN_FAILURE_WINDOW_MS;
+  failedAdminAttempts.set(rateLimitKey, bucket);
+  return false;
 }
 
 /** Stateless signed session: "<expiry>.<hmac>". */

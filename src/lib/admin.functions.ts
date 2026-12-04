@@ -3,6 +3,7 @@
 // The panel never changes round results — it only reads data and reviews requests.
 
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import {
   assertAdminToken,
   checkAdminCredentials,
@@ -24,7 +25,7 @@ export const adminSecretStatus = createServerFn({ method: "GET" }).handler(
     if (!state.pin) missing.push("ADMIN_PIN");
     if (!state.sessionSecret) missing.push("ADMIN_SESSION_SECRET");
     return { ready: missing.length === 0, missing };
-  }
+  },
 );
 
 export const adminSignIn = createServerFn({ method: "POST" })
@@ -34,7 +35,13 @@ export const adminSignIn = createServerFn({ method: "POST" })
     pin: String(data?.pin ?? "").slice(0, 200),
   }))
   .handler(async ({ data }) => {
-    const ok = await checkAdminCredentials(data);
+    const request = getRequest();
+    const rateLimitKey =
+      request?.headers.get("cf-connecting-ip") ??
+      request?.headers.get("x-real-ip") ??
+      request?.headers.get("x-forwarded-for")?.split(",", 1)[0]?.trim() ??
+      "unknown";
+    const ok = await checkAdminCredentials(data, rateLimitKey);
     if (!ok) return { ok: false, token: "" };
     const token = await issueAdminToken();
     return { ok: true, token };
@@ -140,7 +147,7 @@ export const adminOverview = createServerFn({ method: "POST" })
       supabaseAdmin
         .from("trades")
         .select(
-          "id,user_id,symbol,side,amount,status,entry_price,exit_price,profit,currency,opened_at,expires_at,closed_at,settlement_hash,price_source"
+          "id,user_id,symbol,side,amount,status,entry_price,exit_price,profit,currency,opened_at,expires_at,closed_at,settlement_hash,price_source",
         )
         .order("created_at", { ascending: false })
         .limit(200),
@@ -215,19 +222,15 @@ export const adminOverview = createServerFn({ method: "POST" })
     return {
       totals: {
         accounts: accounts.length,
-        icebuxHeld: Number(
-          wallets.reduce((acc, w) => acc + num(w.icebux), 0).toFixed(2)
-        ),
-        fakebuxHeld: Number(
-          wallets.reduce((acc, w) => acc + num(w.fakebux), 0).toFixed(2)
-        ),
+        icebuxHeld: Number(wallets.reduce((acc, w) => acc + num(w.icebux), 0).toFixed(2)),
+        fakebuxHeld: Number(wallets.reduce((acc, w) => acc + num(w.fakebux), 0).toFixed(2)),
         pendingWithdrawals: pendingWithdrawals.length,
         pendingWithdrawValue: Number(
-          pendingWithdrawals.reduce((acc, p) => acc + p.amount, 0).toFixed(2)
+          pendingWithdrawals.reduce((acc, p) => acc + p.amount, 0).toFixed(2),
         ),
         pendingDeposits: pendingDeposits.length,
         pendingDepositValue: Number(
-          pendingDeposits.reduce((acc, p) => acc + p.amount, 0).toFixed(2)
+          pendingDeposits.reduce((acc, p) => acc + p.amount, 0).toFixed(2),
         ),
         rounds: trades.length,
         volume: Number(trades.reduce((acc, t) => acc + t.amount, 0).toFixed(2)),
@@ -235,7 +238,7 @@ export const adminOverview = createServerFn({ method: "POST" })
           trades
             .filter((t) => t.status === "GANHO")
             .reduce((acc, t) => acc + t.profit, 0)
-            .toFixed(2)
+            .toFixed(2),
         ),
       },
       accounts,
@@ -245,12 +248,14 @@ export const adminOverview = createServerFn({ method: "POST" })
   });
 
 export const adminReviewTransaction = createServerFn({ method: "POST" })
-  .inputValidator((data: { token: string; id: string; decision: "APPROVED" | "REJECTED"; reason?: string }) => ({
-    token: String(data?.token ?? "").slice(0, 400),
-    id: String(data?.id ?? "").slice(0, 60),
-    decision: data?.decision === "APPROVED" ? ("APPROVED" as const) : ("REJECTED" as const),
-    reason: String(data?.reason ?? "").slice(0, 300),
-  }))
+  .inputValidator(
+    (data: { token: string; id: string; decision: "APPROVED" | "REJECTED"; reason?: string }) => ({
+      token: String(data?.token ?? "").slice(0, 400),
+      id: String(data?.id ?? "").slice(0, 60),
+      decision: data?.decision === "APPROVED" ? ("APPROVED" as const) : ("REJECTED" as const),
+      reason: String(data?.reason ?? "").slice(0, 300),
+    }),
+  )
   .handler(async ({ data }) => {
     await assertAdminToken(data.token);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");

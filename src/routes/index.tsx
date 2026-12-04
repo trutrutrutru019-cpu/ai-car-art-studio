@@ -1,7 +1,5 @@
-import { createFileRoute, ClientOnly } from "@tanstack/react-router";
-import { lazy, Suspense } from "react";
-
-const IceOptionApp = lazy(() => import("@/krono/App"));
+import { createFileRoute } from "@tanstack/react-router";
+import { RouteApp } from "@/krono/RouteApp";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -20,19 +18,5 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: Index,
+  component: () => <RouteApp initialRoute="landing" />,
 });
-
-function Loading() {
-  return <div className="min-h-screen bg-[var(--k-bg)]" />;
-}
-
-function Index() {
-  return (
-    <ClientOnly fallback={<Loading />}>
-      <Suspense fallback={<Loading />}>
-        <IceOptionApp />
-      </Suspense>
-    </ClientOnly>
-  );
-}
