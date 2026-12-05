@@ -19,12 +19,11 @@ export type AdminSecretStatus = {
 export const adminSecretStatus = createServerFn({ method: "GET" }).handler(
   async (): Promise<AdminSecretStatus> => {
     const state = readAdminSecretState();
-    const missing: string[] = [];
-    if (!state.panelKey) missing.push("ADMIN_PANEL_KEY");
-    if (!state.password) missing.push("ADMIN_PASSWORD");
-    if (!state.pin) missing.push("ADMIN_PIN");
-    if (!state.sessionSecret) missing.push("ADMIN_SESSION_SECRET");
-    return { ready: missing.length === 0, missing };
+    // Do not disclose which operational secret is absent to unauthenticated callers.
+    return {
+      ready: Boolean(state.panelKey && state.password && state.pin && state.sessionSecret),
+      missing: [],
+    };
   },
 );
 
