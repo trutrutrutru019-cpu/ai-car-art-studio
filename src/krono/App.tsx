@@ -1943,8 +1943,10 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
 
     setIsLoadingChart(true);
     setMarketError(null);
-    // Keep a populated chart while real market data is loading.
-    setCandles(createFallbackCandles(symbol, 90));
+    // Keep a populated chart while real market data is loading, but anchor it
+    // to the latest ticker so a failed klines request cannot show 90k candles
+    // beside a 44k live price.
+    setCandles(createFallbackCandles(symbol, 90, realPricesRef.current[symbol]));
     prevActivePriceRef.current = 0;
 
     fetchRealKlines(symbol, '15m', 90)
@@ -1989,8 +1991,11 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
         if (cancelled) return;
         console.error('[market] chart load failed', err);
         setIsLoadingChart(false);
+        const liveAnchor = realPricesRef.current[symbol];
+        const fallback = createFallbackCandles(symbol, 90, liveAnchor);
+        setCandles(fallback);
         setMarketError('Dados reais indisponíveis; exibindo histórico visual temporário.');
-        setSentimentBullPct(computeCandleSentiment(createFallbackCandles(symbol, 90)));
+        setSentimentBullPct(computeCandleSentiment(fallback));
       });
 
     return () => {
@@ -2000,6 +2005,24 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
       }
     };
   }, [symbol]);
+
+  // Never leave a stale/fallback regime on screen beside the live ticker. This
+  // also repairs sessions that already mounted an older fallback before the
+  // ticker request completed.
+  useEffect(() => {
+    const live = realPrices[symbol];
+    const latest = candles[candles.length - 1]?.close;
+    if (
+      !Number.isFinite(live) || live <= 0 ||
+      !Number.isFinite(latest) || latest <= 0
+    ) return;
+    const ratio = live / latest;
+    if (ratio < 0.7 || ratio > 1.3) {
+      const fallback = createFallbackCandles(symbol, 90, live);
+      setCandles(fallback);
+      setSentimentBullPct(computeCandleSentiment(fallback));
+    }
+  }, [realPrices, candles, symbol]);
 
   // Settle expired binary options strictly against the live chart price
   useEffect(() => {

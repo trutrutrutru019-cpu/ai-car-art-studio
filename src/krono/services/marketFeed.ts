@@ -172,12 +172,18 @@ export const TIMEFRAME_MS: Record<Timeframe, number> = {
 export const LIVE_TICK_MS = 500;
 
 /** Visual-only fallback while market providers are unavailable. */
-export function createFallbackCandles(symbol: PairSymbol, count = 90): Candle[] {
+export function createFallbackCandles(
+  symbol: PairSymbol,
+  count = 90,
+  anchorPrice?: number
+): Candle[] {
   const safeCount = Math.max(24, Math.min(300, Math.floor(count)));
   const step = 15 * 60 * 1000;
   const end = Math.floor(Date.now() / step) * step;
   const seed = [...symbol].reduce((total, char) => total + char.charCodeAt(0), 0);
-  let close = FALLBACK_PRICES[symbol];
+  let close = Number.isFinite(anchorPrice) && anchorPrice > 0
+    ? anchorPrice
+    : FALLBACK_PRICES[symbol];
   const output: Candle[] = [];
   for (let index = safeCount - 1; index >= 0; index -= 1) {
     const phase = (index + seed) % 13;
