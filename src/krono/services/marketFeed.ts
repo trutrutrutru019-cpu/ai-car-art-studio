@@ -129,12 +129,6 @@ export const COIN_LOGO_URLS: Record<string, string> = {
   LTC: 'https://assets.coingecko.com/coins/images/2/large/litecoin.png',
 };
 
-const FALLBACK_PRICES: Record<PairSymbol, number> = {
-  'BTC/USDT': 90_000, 'ETH/USDT': 3_000, 'SOL/USDT': 140, 'BNB/USDT': 650,
-  'XRP/USDT': 2, 'DOGE/USDT': 0.2, 'ADA/USDT': 0.7, 'AVAX/USDT': 25,
-  'LINK/USDT': 15, 'LTC/USDT': 90,
-};
-
 export function createInitialPairMap<T>(value: T): Record<PairSymbol, T> {
   return {
     'BTC/USDT': value,
@@ -170,37 +164,6 @@ export const TIMEFRAME_MS: Record<Timeframe, number> = {
 };
 
 export const LIVE_TICK_MS = 500;
-
-/** Visual-only fallback while market providers are unavailable. */
-export function createFallbackCandles(
-  symbol: PairSymbol,
-  count = 90,
-  anchorPrice?: number
-): Candle[] {
-  const safeCount = Math.max(24, Math.min(300, Math.floor(count)));
-  const step = 15 * 60 * 1000;
-  const end = Math.floor(Date.now() / step) * step;
-  const seed = [...symbol].reduce((total, char) => total + char.charCodeAt(0), 0);
-  let close = Number.isFinite(anchorPrice) && anchorPrice > 0
-    ? anchorPrice
-    : FALLBACK_PRICES[symbol];
-  const output: Candle[] = [];
-  for (let index = safeCount - 1; index >= 0; index -= 1) {
-    const phase = (index + seed) % 13;
-    const drift = ((phase - 6) / 6) * 0.0018;
-    const open = close / (1 + drift);
-    output.push({
-      time: end - index * step,
-      open,
-      high: Math.max(open, close) * 1.0009,
-      low: Math.min(open, close) * 0.9991,
-      close,
-      volume: Math.max(1, close * (0.4 + (phase % 5) / 10)),
-    });
-    close = open;
-  }
-  return output;
-}
 
 export function formatPrice(price: number, symbol: PairSymbol): string {
   if (!Number.isFinite(price)) return '---';
@@ -361,7 +324,7 @@ export function normalizeCandleSeries(
   if (ordered.length === 0) return [];
   const closes = ordered.map((c) => c.close).sort((a, b) => a - b);
   const median = closes[Math.floor(closes.length / 2)];
-  const reference = Number.isFinite(median) && median > 0 ? median : FALLBACK_PRICES[symbol];
+  const reference = median;
   const regimeSafe = ordered.filter(
     (c) => c.close >= reference / 4 && c.close <= reference * 4
   );
