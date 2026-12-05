@@ -2430,7 +2430,12 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
             symbol, side, amount: secureAmount, currency: activeTradingCurrency,
             durationSec: secureExpiration,
           }});
-          if (!result.ok) { showCornerToast(result.error); return null; }
+          if (!result.ok) {
+            if (typeof result.icebux === 'number') setBalance(result.icebux);
+            if (typeof result.fakebux === 'number') setFakeBuxBalance(result.fakebux);
+            showCornerToast(result.error);
+            return null;
+          }
           setBalance(result.icebux);
           setFakeBuxBalance(result.fakebux);
           const openedAt = Date.now();
@@ -3462,13 +3467,7 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
           animate={{ opacity: 1, x: 0, y: 0 }}
           exit={{ opacity: 0, x: 16, y: 8 }}
           transition={{ duration: 0.2, ease: 'easeOut' }}
-          className={`fixed bottom-5 z-50 w-[min(340px,calc(100vw-2.5rem))] overflow-hidden rounded-xl bg-[var(--k-surface)] shadow-2xl ring-1 ${
-            authUser && !isSecretPageOpen
-              ? isChatOpen
-                ? 'right-5 lg:right-[280px]'
-                : 'right-11'
-              : 'right-5'
-          } ${
+          className={`fixed bottom-5 left-5 z-50 w-[min(340px,calc(100vw-2.5rem))] overflow-hidden rounded-xl bg-[var(--k-surface)] shadow-2xl ring-1 ${
             cornerToast.tone === 'success'
               ? 'ring-[#22C55E]/40'
               : 'ring-[#EF4444]/40'

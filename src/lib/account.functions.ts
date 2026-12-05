@@ -213,7 +213,7 @@ export type OpenRoundResult =
       icebux: number;
       fakebux: number;
     }
-  | { ok: false; error: string };
+  | { ok: false; error: string; icebux?: number; fakebux?: number };
 
 export const openRound = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -259,14 +259,58 @@ export const openRound = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
 
-    const { data: walletRow } = await supabaseAdmin
+    let { data: walletRow, error: walletError } = await supabaseAdmin
       .from("wallets")
-      .select("icebux,fakebux")
+      .select("icebux,fakebux,fakebux_last_grant_date")
       .eq("user_id", userId)
       .maybeSingle();
 
+    if (walletError) {
+      console.error("[account] wallet read failed", walletError);
+      return { ok: false, error: "Carteira do servidor indisponível." };
+    }
+
+    if (!walletRow) {
+      return {
+        ok: false,
+        error: "Carteira da conta não foi inicializada no servidor.",
+        icebux: 0,
+        fakebux: 0,
+      };
+    }
+
+    if (
+      data.currency === "FAKEBUX" &&
+      walletRow.fakebux_last_grant_date !== new Date().toISOString().slice(0, 10)
+    ) {
+      const today = new Date().toISOString().slice(0, 10);
+      const { data: granted, error: grantError } = await supabaseAdmin
+        .from("wallets")
+        .update({
+          fakebux: Number((num(walletRow.fakebux) + DAILY_FAKEBUX_GRANT).toFixed(2)),
+          fakebux_last_grant_date: today,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", userId)
+        .or(`fakebux_last_grant_date.is.null,fakebux_last_grant_date.neq.${today}`)
+        .select("icebux,fakebux,fakebux_last_grant_date")
+        .maybeSingle();
+      if (grantError) {
+        console.error("[account] fakebux grant failed", grantError);
+        return { ok: false, error: "Carteira do servidor indisponível." };
+      }
+      walletRow = granted ?? walletRow;
+    }
+
     const has = data.currency === "FAKEBUX" ? num(walletRow?.fakebux) : num(walletRow?.icebux);
-    if (has < data.amount) return { ok: false, error: "Saldo insuficiente no servidor." };
+    if (has < data.amount) {
+      return {
+        ok: false,
+        error: `Saldo insuficiente no servidor (${data.currency === "FAKEBUX" ? "FakeBux" : "IceBux"}: ${has.toFixed(2)}).`,
+        icebux: num(walletRow.icebux),
+        fakebux: num(walletRow.fakebux),
+      };
+    }
 
     const next = Number((has - data.amount).toFixed(2));
     const debit = await supabaseAdmin
@@ -281,7 +325,12 @@ export const openRound = createServerFn({ method: "POST" })
       .select("user_id");
 
     if (!debit.data || debit.data.length === 0) {
-      return { ok: false, error: "Saldo insuficiente no servidor." };
+      return {
+        ok: false,
+        error: "O saldo mudou antes do débito. Atualize a carteira e tente novamente.",
+        icebux: num(walletRow.icebux),
+        fakebux: num(walletRow.fakebux),
+      };
     }
 
     const { data: created, error } = await supabaseAdmin
