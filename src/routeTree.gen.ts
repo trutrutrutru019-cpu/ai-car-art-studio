@@ -21,7 +21,7 @@ import { Route as RegisterRouteImport } from './routes/register'
 import { Route as TradingRouteImport } from './routes/trading'
 import { Route as ApiKlinesRouteImport } from './routes/api/klines'
 import { Route as ApiTickersRouteImport } from './routes/api/tickers'
-import { Route as Control81866fbf6fb2490eA665Fb5e232b0b7aRouteImport } from './routes/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
+import { Route as Control3f54b103051e4c61A80a7a660c74751eRouteImport } from './routes/control/3f54b103-051e-4c61-a80a-7a660c74751e'
 import { Route as ApiIconAssetRouteImport } from './routes/api/icon/$asset'
 
 const IndexRoute = IndexRouteImport.update({
@@ -84,10 +84,10 @@ const ApiTickersRoute = ApiTickersRouteImport.update({
   path: '/api/tickers',
   getParentRoute: () => rootRouteImport,
 } as any)
-const Control81866fbf6fb2490eA665Fb5e232b0b7aRoute =
-  Control81866fbf6fb2490eA665Fb5e232b0b7aRouteImport.update({
-    id: '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a',
-    path: '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a',
+const Control3f54b103051e4c61A80a7a660c74751eRoute =
+  Control3f54b103051e4c61A80a7a660c74751eRouteImport.update({
+    id: '/control/3f54b103-051e-4c61-a80a-7a660c74751e',
+    path: '/control/3f54b103-051e-4c61-a80a-7a660c74751e',
     getParentRoute: () => rootRouteImport,
   } as any)
 const ApiIconAssetRoute = ApiIconAssetRouteImport.update({
@@ -109,7 +109,7 @@ export interface FileRoutesByFullPath {
   '/trading': typeof TradingRoute
   '/api/klines': typeof ApiKlinesRoute
   '/api/tickers': typeof ApiTickersRoute
-  '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a': typeof Control81866fbf6fb2490eA665Fb5e232b0b7aRoute
+  '/control/3f54b103-051e-4c61-a80a-7a660c74751e': typeof Control3f54b103051e4c61A80a7a660c74751eRoute
   '/api/icon/$asset': typeof ApiIconAssetRoute
 }
 export interface FileRoutesByTo {
@@ -125,7 +125,7 @@ export interface FileRoutesByTo {
   '/trading': typeof TradingRoute
   '/api/klines': typeof ApiKlinesRoute
   '/api/tickers': typeof ApiTickersRoute
-  '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a': typeof Control81866fbf6fb2490eA665Fb5e232b0b7aRoute
+  '/control/3f54b103-051e-4c61-a80a-7a660c74751e': typeof Control3f54b103051e4c61A80a7a660c74751eRoute
   '/api/icon/$asset': typeof ApiIconAssetRoute
 }
 export interface FileRoutesById {
@@ -142,7 +142,7 @@ export interface FileRoutesById {
   '/trading': typeof TradingRoute
   '/api/klines': typeof ApiKlinesRoute
   '/api/tickers': typeof ApiTickersRoute
-  '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a': typeof Control81866fbf6fb2490eA665Fb5e232b0b7aRoute
+  '/control/3f54b103-051e-4c61-a80a-7a660c74751e': typeof Control3f54b103051e4c61A80a7a660c74751eRoute
   '/api/icon/$asset': typeof ApiIconAssetRoute
 }
 export interface FileRouteTypes {
@@ -160,7 +160,7 @@ export interface FileRouteTypes {
     | '/trading'
     | '/api/klines'
     | '/api/tickers'
-    | '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
+    | '/control/3f54b103-051e-4c61-a80a-7a660c74751e'
     | '/api/icon/$asset'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -176,7 +176,7 @@ export interface FileRouteTypes {
     | '/trading'
     | '/api/klines'
     | '/api/tickers'
-    | '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
+    | '/control/3f54b103-051e-4c61-a80a-7a660c74751e'
     | '/api/icon/$asset'
   id:
     | '__root__'
@@ -192,7 +192,7 @@ export interface FileRouteTypes {
     | '/trading'
     | '/api/klines'
     | '/api/tickers'
-    | '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
+    | '/control/3f54b103-051e-4c61-a80a-7a660c74751e'
     | '/api/icon/$asset'
   fileRoutesById: FileRoutesById
 }
@@ -209,7 +209,7 @@ export interface RootRouteChildren {
   TradingRoute: typeof TradingRoute
   ApiKlinesRoute: typeof ApiKlinesRoute
   ApiTickersRoute: typeof ApiTickersRoute
-  Control81866fbf6fb2490eA665Fb5e232b0b7aRoute: typeof Control81866fbf6fb2490eA665Fb5e232b0b7aRoute
+  Control3f54b103051e4c61A80a7a660c74751eRoute: typeof Control3f54b103051e4c61A80a7a660c74751eRoute
   ApiIconAssetRoute: typeof ApiIconAssetRoute
 }
 
@@ -299,11 +299,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTickersRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a': {
-      id: '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
-      path: '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
-      fullPath: '/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a'
-      preLoaderRoute: typeof Control81866fbf6fb2490eA665Fb5e232b0b7aRouteImport
+    '/control/3f54b103-051e-4c61-a80a-7a660c74751e': {
+      id: '/control/3f54b103-051e-4c61-a80a-7a660c74751e'
+      path: '/control/3f54b103-051e-4c61-a80a-7a660c74751e'
+      fullPath: '/control/3f54b103-051e-4c61-a80a-7a660c74751e'
+      preLoaderRoute: typeof Control3f54b103051e4c61A80a7a660c74751eRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/icon/$asset': {
@@ -329,8 +329,8 @@ const rootRouteChildren: RootRouteChildren = {
   TradingRoute: TradingRoute,
   ApiKlinesRoute: ApiKlinesRoute,
   ApiTickersRoute: ApiTickersRoute,
-  Control81866fbf6fb2490eA665Fb5e232b0b7aRoute:
-    Control81866fbf6fb2490eA665Fb5e232b0b7aRoute,
+  Control3f54b103051e4c61A80a7a660c74751eRoute:
+    Control3f54b103051e4c61A80a7a660c74751eRoute,
   ApiIconAssetRoute: ApiIconAssetRoute,
 }
 export const routeTree = rootRouteImport
