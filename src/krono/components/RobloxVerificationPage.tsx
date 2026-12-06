@@ -14,6 +14,25 @@ interface RobloxVerificationPageProps {
   onLogout: () => void;
 }
 
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timeout = window.setTimeout(() => {
+      reject(new Error("A verificação demorou mais que o esperado. Tente novamente."));
+    }, timeoutMs);
+
+    promise.then(
+      (value) => {
+        window.clearTimeout(timeout);
+        resolve(value);
+      },
+      (reason) => {
+        window.clearTimeout(timeout);
+        reject(reason);
+      },
+    );
+  });
+}
+
 export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificationPageProps) {
   const [challenge, setChallenge] = useState<RobloxVerificationChallenge | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -24,8 +43,9 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
   const loadChallenge = useCallback(async () => {
     setIsLoading(true);
     setError("");
+    setChallenge(null);
     try {
-      const result = await getRobloxVerificationChallenge();
+      const result = await withTimeout(getRobloxVerificationChallenge(), 12_000);
       if (result.verified) {
         onVerified();
         return;
