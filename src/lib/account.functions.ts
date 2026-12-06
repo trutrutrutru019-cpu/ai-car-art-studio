@@ -8,8 +8,6 @@ import { fetchTickersFromExchanges } from "./market.server";
 
 const PAYOUT_RATE = 0.88;
 const MAX_ORDER = 10_000;
-const STARTING_ICEDBUX = 0;
-const DAILY_FAKEBUX_GRANT = 100;
 
 const MARKET_SYMBOLS: Record<string, string> = {
   "BTC/USDT": "BTCUSDT",
@@ -96,7 +94,6 @@ export const loadAccount = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (!profile) {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       let roblox = "";
       try {
         const { data: me } = await supabase.auth.getUser();
@@ -107,7 +104,7 @@ export const loadAccount = createServerFn({ method: "POST" })
       } catch {
         // Profile is created with an empty name; the player can set it later.
       }
-      await supabaseAdmin.from("profiles").upsert({
+      await supabase.from("profiles").upsert({
         user_id: userId,
         roblox_username: roblox,
         username: roblox,
@@ -121,13 +118,7 @@ export const loadAccount = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (!wallet) {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      await supabaseAdmin.from("wallets").upsert({
-        user_id: userId,
-        icebux: STARTING_ICEDBUX,
-        fakebux: 0,
-        fakebux_last_grant_date: null,
-      });
+      await supabase.rpc("ensure_wallet_for_current_user");
     }
 
     const { data: walletAfter } = await supabase
@@ -137,8 +128,7 @@ export const loadAccount = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (walletAfter) {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      await supabaseAdmin.rpc("grant_daily_fakebux", { p_user_id: userId });
+      await supabase.rpc("grant_daily_fakebux_for_current_user");
     }
     const { data: effectiveWallet } = await supabase
       .from("wallets")
@@ -249,10 +239,7 @@ export const openRound = createServerFn({ method: "POST" })
     const price = await readRealPrice(marketSymbol);
     if (!price) return { ok: false, error: "Não foi possível ler o preço real do mercado." };
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-
-    const { data: walletRow, error: walletError } = await supabaseAdmin
+    const { data: walletRow, error: walletError } = await supabase
       .from("wallets")
       .select("icebux,fakebux,fakebux_last_grant_date")
       .eq("user_id", userId)
@@ -272,8 +259,7 @@ export const openRound = createServerFn({ method: "POST" })
       };
     }
 
-    const { data: created, error } = await supabaseAdmin.rpc("open_trade_atomic", {
-      p_user_id: userId,
+    const { data: created, error } = await supabase.rpc("open_trade_for_current_user", {
       p_symbol: data.symbol,
       p_side: data.side,
       p_amount: data.amount,
@@ -332,9 +318,9 @@ export const settleRound = createServerFn({ method: "POST" })
   }))
   .handler(async ({ data, context }): Promise<SettleRoundResult> => {
     const { userId } = context;
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabase } = context;
 
-    const { data: trade, error } = await supabaseAdmin
+    const { data: trade, error } = await supabase
       .from("trades")
       .select(
         "id,user_id,symbol,side,amount,payout_rate,entry_price,status,currency,expires_at,settlement_hash,price_source"
@@ -360,11 +346,10 @@ export const settleRound = createServerFn({ method: "POST" })
     }
 
     const exit = price.price;
-    const { data: settled, error: settlementError } = await supabaseAdmin.rpc(
-      "settle_trade_atomic",
+    const { data: settled, error: settlementError } = await supabase.rpc(
+      "settle_trade_for_current_user",
       {
         p_trade_id: trade.id,
-        p_user_id: userId,
         p_exit_price: exit,
         p_price_source: price.source,
       },
@@ -434,10 +419,9 @@ export const requestWithdrawal = createServerFn({ method: "POST" })
       return { ok: false, error: "Valor fora dos limites permitidos." };
     }
 
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { supabase } = context;
 
-    const { data: row, error } = await supabaseAdmin.rpc("create_withdrawal_atomic", {
-      p_user_id: userId,
+    const { data: row, error } = await supabase.rpc("create_withdrawal_for_current_user", {
       p_amount: data.amount,
       p_roblox_username: data.robloxUsername,
     });
