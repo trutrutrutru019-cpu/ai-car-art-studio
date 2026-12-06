@@ -121,7 +121,7 @@ export function ProfilePage({
   // Settings form state
   const [username, setUsername] = useState<string>(profile.username);
   const [email, setEmail] = useState<string>(profile.email ?? '');
-  const [robloxUsername, setRobloxUsername] = useState<string>(
+  const [robloxUsername] = useState<string>(
     profile.robloxUsername
   );
   const [bio, setBio] = useState<string>(profile.bio);
@@ -173,7 +173,6 @@ export function ProfilePage({
   const privateProfile = Boolean(profile.privateProfile);
   const incognitoMode = Boolean(profile.incognitoMode);
   const discordConnected = Boolean(profile.discordConnected);
-  const robloxConnected = profile.robloxUsername.trim().length > 0;
   const twoFactorEnabled = Boolean(profile.twoFactorEnabled);
 
   const updateProfilePatch = (patch: Partial<UserProfile>, toastMsg?: string) => {
@@ -713,10 +712,14 @@ export function ProfilePage({
                       type="text"
                       maxLength={32}
                       value={robloxUsername}
-                      onChange={(e) => setRobloxUsername(e.target.value)}
-                      placeholder="Ex: jogador_oficial"
-                      className="mt-1.5 w-full rounded-xl bg-[var(--k-bg)] px-3 py-2 font-mono text-xs text-white outline-none focus:ring-2 focus:ring-[var(--k-accent-blue)] placeholder:text-[var(--k-text-dim)]"
+                      readOnly
+                      aria-describedby="profile-roblox-help"
+                      placeholder="Usuário Roblox vinculado"
+                      className="mt-1.5 w-full rounded-xl bg-[var(--k-bg)] px-3 py-2 font-mono text-xs text-[var(--k-text-soft)] outline-none"
                     />
+                    <p id="profile-roblox-help" className="mt-1 text-[10px] text-[var(--k-text-muted)]">
+                      Esse usuário é vinculado no cadastro e confirmado pela bio pública.
+                    </p>
                   </div>
                 </div>
 
@@ -859,22 +862,18 @@ export function ProfilePage({
                       </div>
                     </div>
 
-                    {robloxConnected ? (
-                      <button
-                        type="button"
-                        onClick={() => robloxInputRef.current?.focus()}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A]/20 px-3 py-1.5 text-xs font-semibold text-[#4ADE80] transition-colors hover:bg-[#16A34A]/30 cursor-pointer"
-                      >
+                    {profile.robloxVerified ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#16A34A]/20 px-3 py-1.5 text-xs font-semibold text-[#4ADE80]">
                         <FaCheck className="h-3 w-3" />
-                        <span>Conectado</span>
-                      </button>
+                        <span>Verificado</span>
+                      </span>
                     ) : (
                       <button
                         type="button"
-                        onClick={() => robloxInputRef.current?.focus()}
+                        onClick={() => onNotify('Conclua a verificação Roblox obrigatória para liberar a plataforma.', 'error')}
                         className="rounded-lg bg-[var(--k-accent-green)] px-3.5 py-1.5 text-xs font-semibold text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.22)] transition-colors hover:bg-[var(--k-accent-green-hover)] cursor-pointer"
                       >
-                        Conectar
+                        Não verificado
                       </button>
                     )}
                   </div>

@@ -15,12 +15,10 @@ import {
   FaCheck,
   FaCrown,
   FaMagnifyingGlass,
-  FaPlus,
   FaUsers,
-  FaXmark,
 } from 'react-icons/fa6';
 import type { ActiveCopyPosition, CopyTrader } from '../data/copyTraders';
-import type { AppTheme, PairSymbol } from '../types/trading';
+import type { AppTheme } from '../types/trading';
 import { playSoundFx } from '../utils/soundFx';
 import { MarginDragBar } from './MarginDragBar';
 
@@ -32,13 +30,6 @@ interface CopyTradePageProps {
   theme?: AppTheme;
   onStartCopy: (community: CopyTrader, amount: number) => void;
   onStopCopy: (communityId: string) => void;
-  onCreateCommunity: (input: {
-    name: string;
-    strategy: string;
-    bio: string;
-    minCopyAmount: number;
-    preferredPairs: PairSymbol[];
-  }) => void;
   onNotify: (message: string, tone: 'error' | 'success') => void;
 }
 
@@ -441,7 +432,6 @@ export function CopyTradePage({
   theme = 'dark',
   onStartCopy,
   onStopCopy,
-  onCreateCommunity,
   onNotify,
 }: CopyTradePageProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -450,10 +440,6 @@ export function CopyTradePage({
   const [sortBy, setSortBy] = useState<SortKey>('pnl');
   const [copyAmountInput, setCopyAmountInput] = useState<string>('250');
   const [copyPct, setCopyPct] = useState<number | null>(null);
-
-  const [isCreating, setIsCreating] = useState<boolean>(false);
-  const [newName, setNewName] = useState<string>('');
-  const [newMinAmount, setNewMinAmount] = useState<string>('25');
 
   const activeCopyMap = useMemo(() => {
     const map = new Map<string, ActiveCopyPosition>();
@@ -597,30 +583,6 @@ export function CopyTradePage({
       return;
     }
     onStartCopy(community, Number(numericCopyAmount.toFixed(2)));
-  };
-
-  const handleCreateSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmedName = newName.trim();
-    const minAmt = Math.max(5, Math.min(1000, Number(newMinAmount) || 25));
-
-    if (trimmedName.length < 3) {
-      playSoundFx('error');
-      onNotify('Digite pelo menos 3 caracteres.', 'error');
-      return;
-    }
-
-    playSoundFx('coin');
-    onCreateCommunity({
-      name: trimmedName,
-      strategy: '',
-      bio: '',
-      minCopyAmount: minAmt,
-      preferredPairs: ['BTC/USDT', 'ETH/USDT'],
-    });
-    setNewName('');
-    setNewMinAmount('25');
-    setIsCreating(false);
   };
 
   return (
@@ -869,73 +831,7 @@ export function CopyTradePage({
               </h1>
             </div>
 
-            <button
-              type="button"
-              onClick={() =>
-                setIsCreating((v) => {
-                  const next = !v;
-                  playSoundFx(next ? 'modal_open' : 'modal_close');
-                  return next;
-                })
-              }
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[var(--k-surface)] px-3.5 py-2 text-xs font-semibold text-white transition-all hover:bg-[var(--k-hover)] active:scale-[0.98] cursor-pointer whitespace-nowrap"
-            >
-              {isCreating ? (
-                <>
-                  <FaXmark className="h-3.5 w-3.5" />
-                  <span>Fechar</span>
-                </>
-              ) : (
-                <>
-                  <FaPlus className="h-3.5 w-3.5 text-[var(--k-accent-blue)]" />
-                  <span>Criar sala</span>
-                </>
-              )}
-            </button>
           </div>
-
-          {/* Minimal Expandable Create Form */}
-          <AnimatePresence initial={false}>
-            {isCreating && (
-              <motion.form
-                initial={{ opacity: 0, y: -8, scale: 0.99 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -6, scale: 0.99 }}
-                transition={{ duration: 0.16, ease: 'easeOut' }}
-                onSubmit={handleCreateSubmit}
-                className="flex flex-wrap items-center gap-3 rounded-2xl bg-[var(--k-surface)] p-4"
-              >
-                <input
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Nome da sala"
-                  maxLength={32}
-                  className="min-w-[180px] flex-1 rounded-xl bg-[var(--k-recessed)] px-3.5 py-2.5 text-xs text-white outline-none focus:ring-2 focus:ring-[var(--k-accent-blue)] placeholder:text-[var(--k-text-dim)]"
-                />
-                <div className="flex w-36 items-center gap-2 rounded-xl bg-[var(--k-recessed)] px-3 focus-within:ring-2 focus-within:ring-[var(--k-accent-blue)]">
-                  <span className="text-[11px] text-[var(--k-text-muted)]">
-                    Mín.
-                  </span>
-                  <IceBuxIcon size={13} />
-                  <input
-                    type="number"
-                    min={5}
-                    max={1000}
-                    value={newMinAmount}
-                    onChange={(e) => setNewMinAmount(e.target.value)}
-                    className="w-full bg-transparent py-2.5 font-mono text-xs text-white outline-none"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="rounded-xl bg-[var(--k-accent-green)] px-5 py-2.5 text-xs font-semibold text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.22)] transition-all hover:bg-[var(--k-accent-green-hover)] active:scale-[0.98] cursor-pointer"
-                >
-                  Publicar
-                </button>
-              </motion.form>
-            )}
-          </AnimatePresence>
 
           {/* Active Copied Strip */}
           {activeCopies.length > 0 && (

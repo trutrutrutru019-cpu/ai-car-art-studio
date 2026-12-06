@@ -56,6 +56,7 @@ export type AccountSnapshot = {
   fakebux: number;
   payoutRate: number;
   robloxUsername: string;
+  robloxVerified: boolean;
   transactions: Array<{
     id: string;
     type: "DEPOSIT" | "WITHDRAW";
@@ -94,9 +95,11 @@ export const loadAccount = createServerFn({ method: "POST" })
       .maybeSingle();
 
     let meta: Record<string, unknown> | undefined;
+    let appMeta: Record<string, unknown> | undefined;
     try {
       const { data: me } = await supabase.auth.getUser();
       meta = me?.user?.user_metadata as Record<string, unknown> | undefined;
+      appMeta = me?.user?.app_metadata as Record<string, unknown> | undefined;
     } catch {
       // The authenticated middleware already checked the session.
     }
@@ -163,6 +166,7 @@ export const loadAccount = createServerFn({ method: "POST" })
       fakebux: num(effectiveWallet?.fakebux),
       payoutRate: PAYOUT_RATE,
       robloxUsername: profile?.roblox_username ?? "",
+      robloxVerified: appMeta?.["roblox_verified"] === true,
       transactions: (txRes.data ?? []).map((t) => ({
         id: t.id,
         type: t.type as "DEPOSIT" | "WITHDRAW",

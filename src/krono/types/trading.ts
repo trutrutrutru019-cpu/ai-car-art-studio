@@ -271,6 +271,7 @@ export interface WalletTransaction {
 export interface UserProfile {
   username: string;
   robloxUsername: string;
+  robloxVerified?: boolean;
   email?: string;
   bio: string;
   avatarColor: string;

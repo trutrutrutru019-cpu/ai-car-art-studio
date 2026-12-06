@@ -57,6 +57,7 @@ import { MarginDragBar } from './components/MarginDragBar';
 import { ProfilePage } from './components/ProfilePage';
 import { RankingPage } from './components/RankingPage';
 import { ReferralsPage } from './components/ReferralsPage';
+import { RobloxVerificationPage } from './components/RobloxVerificationPage';
 const SecretAdminPage = lazy(() =>
   import('./components/SecretAdminPage').then((module) => ({
     default: module.SecretAdminPage,
@@ -1212,6 +1213,7 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState<boolean>(true);
+  const [robloxVerificationStatus, setRobloxVerificationStatus] = useState<'checking' | 'required' | 'verified'>('checking');
   const [unauthView, setUnauthView] = useState<'landing' | 'auth'>(
     initialRoute === 'landing' ? 'landing' : 'auth'
   );
@@ -1759,7 +1761,7 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
         openedAt: new Date(t.openedAt).getTime(), closedAt: t.closedAt ? new Date(t.closedAt).getTime() : Date.now(),
         currency: t.currency as TradingCurrency,
       })));
-      setActiveTrades(snapshot.trades.filter((t) => t.status === 'OPEN').map((t) => ({
+        setActiveTrades(snapshot.trades.filter((t) => t.status === 'OPEN').map((t) => ({
         id: t.id, symbol: t.symbol, side: t.side, amount: t.amount,
         payoutRate: snapshot.payoutRate, entryPrice: t.entryPrice,
         durationSec: Math.max(1, Math.round((new Date(t.expiresAt).getTime() - new Date(t.openedAt).getTime()) / 1000)),
@@ -1769,7 +1771,12 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
         revengeLevel: 0, revengePenaltyPct: 0, regimeApplied: false,
         currency: t.currency as TradingCurrency, entryCandleTime: Date.now(), isAuto: false,
       })));
-    }).catch(() => showCornerToast('Não foi possível carregar sua conta no servidor.'));
+      setRobloxVerificationStatus(snapshot.robloxVerified ? 'verified' : 'required');
+      setUserProfile((prev) => ({ ...prev, robloxUsername: snapshot.robloxUsername || prev.robloxUsername, robloxVerified: snapshot.robloxVerified }));
+    }).catch(() => {
+      setRobloxVerificationStatus('required');
+      showCornerToast('Não foi possível carregar sua conta no servidor.');
+    });
     return () => { active = false; };
   }, [authUser, showCornerToast]);
 
@@ -1861,6 +1868,7 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
 
   const handleAuthenticated = useCallback((user: AuthUser, token: string) => {
     setAuthUser(user);
+    setRobloxVerificationStatus('checking');
     setAuthToken(token);
     setUserProfile((prev) => ({
       ...prev,
@@ -3382,45 +3390,6 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
     [userCommunities]
   );
 
-  const handleCreateCommunity = (input: {
-    name: string;
-    strategy: string;
-    bio: string;
-    minCopyAmount: number;
-    preferredPairs: PairSymbol[];
-  }) => {
-    const words = input.name.trim().split(/\s+/);
-    const initials =
-      words.length >= 2
-        ? `${words[0][0]}${words[1][0]}`.toUpperCase()
-        : input.name.slice(0, 2).toUpperCase();
-    const created: CopyTrader = {
-      id: `comm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      rank: allCommunities.length + 1,
-      name: input.name,
-      ownerName: input.name,
-      handle: '@dono.krono',
-      initials,
-      accentHex: '#38BDF8',
-      strategy: input.strategy,
-      bio: input.bio,
-      pnl30dUsd: 0,
-      roi30dPct: 0,
-      winRatePct: 0,
-      copiers: 1,
-      maxDrawdownPct: 0,
-      trades30d: 0,
-      avgDuration: '1m',
-      minCopyAmount: input.minCopyAmount,
-      preferredPairs: input.preferredPairs,
-      pnl30dSeries: Array.from({ length: 30 }, () => 0),
-      recentOps: [],
-      isUserCreated: true,
-    };
-    setUserCommunities((prev) => [created, ...prev]);
-    showCornerToast(`Comunidade "${input.name}" criada!`, 'success');
-  };
-
   const payoutRate = adminConfig.payoutPct / 100;
   const estReturn = numericAmount * (1 + payoutRate);
   const hasActiveRound = activeTrades.length > 0;
@@ -3750,6 +3719,25 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
         )}
         {cornerNotification}
       </>
+    );
+  }
+
+  if (robloxVerificationStatus !== 'verified') {
+    if (robloxVerificationStatus === 'checking') {
+      return (
+        <div className="flex min-h-screen w-full items-center justify-center bg-[var(--k-bg)] text-[var(--k-text)]">
+          <span className="font-mono text-xs text-[var(--k-text-muted)]">Conferindo status da conta...</span>
+        </div>
+      );
+    }
+    return (
+      <RobloxVerificationPage
+        onVerified={() => {
+          setRobloxVerificationStatus('verified');
+          setUserProfile((prev) => ({ ...prev, robloxVerified: true }));
+        }}
+        onLogout={handleLogout}
+      />
     );
   }
 
@@ -4222,7 +4210,6 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
           theme={theme}
           onStartCopy={handleStartCopy}
           onStopCopy={handleStopCopy}
-          onCreateCommunity={handleCreateCommunity}
           onNotify={showCornerToast}
         />
       ) : activeNavTab === 'referrals' ? (

@@ -15,6 +15,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { toAuthUser } from '../utils/authUser';
 import type { AuthUser } from '../types/trading';
 import { playSoundFx } from '../utils/soundFx';
+import { validateRobloxSignup } from '@/lib/roblox.functions';
 
 interface AuthPageProps {
   initialMode?: 'register' | 'login';
@@ -72,6 +73,19 @@ export function AuthPage({
 
     setIsSubmitting(true);
     try {
+      let verifiedRobloxUsername = cleanRoblox;
+      if (mode === 'register') {
+        const robloxCheck = await validateRobloxSignup({
+          data: { username: cleanRoblox },
+        });
+        if (!robloxCheck.ok) {
+          playSoundFx('error');
+          setError(robloxCheck.error);
+          return;
+        }
+        verifiedRobloxUsername = robloxCheck.username;
+      }
+
       const referralCode = new URLSearchParams(window.location.search)
         .get('ref')
         ?.trim()
@@ -84,7 +98,7 @@ export function AuthPage({
               options: {
                 emailRedirectTo: window.location.origin,
                 data: {
-                  roblox_username: cleanRoblox,
+                  roblox_username: verifiedRobloxUsername,
                   ...(referralCode ? { referral_code: referralCode } : {}),
                 },
               },
