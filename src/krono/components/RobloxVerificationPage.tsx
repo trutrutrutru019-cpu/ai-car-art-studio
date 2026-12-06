@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FaCheck, FaCopy, FaGamepad, FaRightFromBracket, FaRotateRight } from "react-icons/fa6";
 import { getRobloxVerificationChallenge, verifyRobloxAccount } from "@/lib/roblox.functions";
 import { playSoundFx } from "../utils/soundFx";
@@ -39,13 +39,14 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
   const [isChecking, setIsChecking] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const autoCheckInFlight = useRef(false);
 
   const loadChallenge = useCallback(async () => {
     setIsLoading(true);
     setError("");
     setChallenge(null);
     try {
-      const result = await withTimeout(getRobloxVerificationChallenge(), 12_000);
+      const result = await withTimeout(getRobloxVerificationChallenge(), 5_000);
       if (result.verified) {
         onVerified();
         return;
@@ -65,6 +66,29 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
   useEffect(() => {
     void loadChallenge();
   }, [loadChallenge]);
+
+  useEffect(() => {
+    if (!challenge) return;
+
+    const checkAutomatically = async () => {
+      if (autoCheckInFlight.current) return;
+      autoCheckInFlight.current = true;
+      try {
+        const result = await withTimeout(verifyRobloxAccount(), 8_000);
+        if (result.ok) onVerified();
+      } catch {
+        // A bio ausente ou uma consulta lenta não interrompe a tela. O usuário
+        // pode usar o botão manual a qualquer momento.
+      } finally {
+        autoCheckInFlight.current = false;
+      }
+    };
+
+    const interval = window.setInterval(() => {
+      void checkAutomatically();
+    }, 5_000);
+    return () => window.clearInterval(interval);
+  }, [challenge, onVerified]);
 
   const handleCopy = async () => {
     if (!challenge?.phrase) return;
@@ -155,6 +179,10 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
               <p className="mt-2 text-[11px] leading-5 text-[var(--k-text-muted)]">
                 A frase começa com <span className="font-mono text-white">iceoption</span>. Ela fica
                 visível aqui para você copiar, sem ser ocultada ou censurada.
+              </p>
+              <p className="mt-2 text-[11px] leading-5 text-[#7DD3FC]">
+                Depois de salvar a bio, a plataforma tenta confirmar automaticamente a cada 5
+                segundos.
               </p>
             </div>
 
