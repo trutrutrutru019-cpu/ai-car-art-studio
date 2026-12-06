@@ -289,15 +289,15 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
       return { verified: true as const, phrase: "", username: "" };
     }
 
-    const { data: profile, error: profileError } = await supabaseAdmin
-      .from("profiles")
-      .select("roblox_username")
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (profileError) throw new Error("Não foi possível carregar o usuário Roblox.");
-    const username = cleanUsername(
-      profile?.roblox_username ?? authResult.user.user_metadata?.["roblox_username"],
-    );
+    let username = cleanUsername(authResult.user.user_metadata?.["roblox_username"]);
+    if (!ROBLOX_USERNAME.test(username)) {
+      const { data: profile } = await supabaseAdmin
+        .from("profiles")
+        .select("roblox_username")
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      username = cleanUsername(profile?.roblox_username);
+    }
     if (!ROBLOX_USERNAME.test(username)) {
       throw new Error("Esta conta não tem um usuário Roblox válido vinculado.");
     }
@@ -339,17 +339,21 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
       return { ok: false as const, error: "Gere sua frase de verificação antes de continuar." };
     }
 
-    const { data: profile, error: profileError } = await supabaseAdmin
-      .from("profiles")
-      .select("roblox_username")
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (profileError) {
-      return { ok: false as const, error: "Não foi possível ler o perfil Roblox agora." };
+    let username = cleanUsername(authResult.user.user_metadata?.["roblox_username"]);
+    if (!ROBLOX_USERNAME.test(username)) {
+      const { data: profile } = await supabaseAdmin
+        .from("profiles")
+        .select("roblox_username")
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      username = cleanUsername(profile?.roblox_username);
     }
-    const username = cleanUsername(
-      profile?.roblox_username ?? authResult.user.user_metadata?.["roblox_username"],
-    );
+    if (!ROBLOX_USERNAME.test(username)) {
+      return {
+        ok: false as const,
+        error: "Esta conta não tem um usuário Roblox válido vinculado.",
+      };
+    }
 
     try {
       const robloxUser = await resolveRobloxUser(username);
