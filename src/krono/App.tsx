@@ -467,7 +467,6 @@ const STORAGE_KEY = 'krono_binary_state_v2';
 
 function AdminAccessGate({ children, onBack }: { children: React.ReactNode; onBack: () => void }) {
   const [token, setToken] = useState('');
-  const [key, setKey] = useState('');
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
@@ -480,13 +479,12 @@ function AdminAccessGate({ children, onBack }: { children: React.ReactNode; onBa
     setBusy(true);
     setError('');
     try {
-      const result = await adminSignIn({ data: { key, password, pin } });
+      const result = await adminSignIn({ data: { password, pin } });
       if (!result.ok || !result.token) {
         setError('Credenciais administrativas inválidas.');
         return;
       }
       setToken(result.token);
-      setKey('');
       setPassword('');
       setPin('');
     } catch {
@@ -503,7 +501,6 @@ function AdminAccessGate({ children, onBack }: { children: React.ReactNode; onBa
           <h1 className="text-lg font-semibold">Acesso administrativo</h1>
           <p className="mt-1 text-xs text-[var(--k-text-muted)]">As credenciais são verificadas exclusivamente no servidor.</p>
         </div>
-        <input aria-label="Chave do painel" required value={key} onChange={(e) => setKey(e.target.value)} placeholder="Chave do painel" className="w-full rounded-lg bg-black/20 px-3 py-2 text-sm" />
         <input aria-label="Senha administrativa" required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Senha" className="w-full rounded-lg bg-black/20 px-3 py-2 text-sm" />
         <input aria-label="PIN administrativo" required inputMode="numeric" type="password" value={pin} onChange={(e) => setPin(e.target.value)} placeholder="PIN" className="w-full rounded-lg bg-black/20 px-3 py-2 text-sm" />
         {error && <p role="alert" className="text-xs text-red-400">{error}</p>}

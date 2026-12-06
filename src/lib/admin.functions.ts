@@ -1,5 +1,5 @@
 // Server functions for the secret admin panel.
-// The gate is: secret address key + password + PIN, all verified on the server.
+// The gate is: password + PIN, both verified on the server.
 // The panel never changes round results — it only reads data and reviews requests.
 
 import { createServerFn } from "@tanstack/react-start";
@@ -21,15 +21,14 @@ export const adminSecretStatus = createServerFn({ method: "GET" }).handler(
     const state = readAdminSecretState();
     // Do not disclose which operational secret is absent to unauthenticated callers.
     return {
-      ready: Boolean(state.panelKey && state.password && state.pin && state.sessionSecret),
+      ready: Boolean(state.password && state.pin && state.sessionSecret),
       missing: [],
     };
   },
 );
 
 export const adminSignIn = createServerFn({ method: "POST" })
-  .inputValidator((data: { key: string; password: string; pin: string }) => ({
-    key: String(data?.key ?? "").slice(0, 200),
+  .inputValidator((data: { password: string; pin: string }) => ({
     password: String(data?.password ?? "").slice(0, 200),
     pin: String(data?.pin ?? "").slice(0, 200),
   }))

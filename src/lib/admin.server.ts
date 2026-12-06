@@ -51,7 +51,6 @@ function readEnv(name: string): string {
 }
 
 export type AdminSecretState = {
-  panelKey: boolean;
   password: boolean;
   pin: boolean;
   sessionSecret: boolean;
@@ -60,7 +59,6 @@ export type AdminSecretState = {
 /** Tells the panel whether the credentials exist, without ever exposing them. */
 export function readAdminSecretState(): AdminSecretState {
   return {
-    panelKey: readEnv("ADMIN_PANEL_KEY").length > 0,
     password: readEnv("ADMIN_PASSWORD").length > 0,
     pin: readEnv("ADMIN_PIN").length > 0,
     sessionSecret: readEnv("ADMIN_SESSION_SECRET").length > 0,
@@ -68,12 +66,11 @@ export function readAdminSecretState(): AdminSecretState {
 }
 
 /**
- * Checks the secret address key + password + PIN entirely on the server.
+ * Checks the password + PIN entirely on the server.
  * Fails closed: if any credential is missing, nobody gets in.
  */
 export async function checkAdminCredentials(
   input: {
-    key: string;
     password: string;
     pin: string;
   },
@@ -89,15 +86,13 @@ export async function checkAdminCredentials(
   const existing = failedAdminAttempts.get(rateLimitKey);
   if (existing && existing.blockedUntil > now) return false;
 
-  const key = readEnv("ADMIN_PANEL_KEY");
   const password = readEnv("ADMIN_PASSWORD");
   const pin = readEnv("ADMIN_PIN");
-  if (!key || !password || !pin) return false;
+  if (!password || !pin) return false;
 
-  const okKey = timingSafeEqual(key, String(input.key ?? ""));
   const okPassword = timingSafeEqual(password, String(input.password ?? ""));
   const okPin = timingSafeEqual(pin, String(input.pin ?? ""));
-  if (okKey && okPassword && okPin) {
+  if (okPassword && okPin) {
     failedAdminAttempts.delete(rateLimitKey);
     return true;
   }
