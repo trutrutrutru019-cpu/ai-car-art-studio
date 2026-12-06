@@ -296,6 +296,15 @@ function cleanUsername(value: unknown): string {
   return String(value ?? "").trim();
 }
 
+function normalizePublicText(value: string): string {
+  return value
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .normalize("NFKC")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase("en-US");
+}
+
 export const validateRobloxSignup = createServerFn({ method: "POST" })
   .inputValidator((input: { username: string }) => ({
     username: cleanUsername(input?.username).slice(0, 32),
@@ -378,32 +387,38 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
       };
     }
 
+    let robloxUser: RobloxUser | null;
     try {
-      const robloxUser = await resolveRobloxUser(username);
-      if (!robloxUser || robloxUser.isBanned) {
-        return { ok: false as const, error: "Não encontrei uma conta Roblox ativa com esse nome." };
-      }
-      const phrase = await verificationPhrase(context.userId, username);
-      if (!robloxUser.description.includes(phrase)) {
-        return {
-          ok: false as const,
-          error:
-            "A frase ainda não aparece na bio pública. Salve a bio no Roblox e tente novamente.",
-        };
-      }
-
-      const { error } = await context.supabase.auth.updateUser({
-        data: {
-          ...metadata,
-          roblox_verified_token: await verificationToken(context.userId, robloxUser),
-        },
-      });
-      if (error) throw error;
-      return { ok: true as const };
+      robloxUser = await resolveRobloxUser(username);
     } catch {
       return {
         ok: false as const,
-        error: "Não foi possível consultar a bio pública do Roblox agora. Tente novamente.",
+        error: "O Roblox não respondeu à consulta pública. Tente novamente em alguns segundos.",
       };
     }
+    if (!robloxUser || robloxUser.isBanned) {
+      return { ok: false as const, error: "Não encontrei uma conta Roblox ativa com esse nome." };
+    }
+
+    const phrase = await verificationPhrase(context.userId, username);
+    if (!normalizePublicText(robloxUser.description).includes(normalizePublicText(phrase))) {
+      return {
+        ok: false as const,
+        error: "A frase ainda não aparece na bio pública. Salve a bio no Roblox e tente novamente.",
+      };
+    }
+
+    const { error } = await context.supabase.auth.updateUser({
+      data: {
+        ...metadata,
+        roblox_verified_token: await verificationToken(context.userId, robloxUser),
+      },
+    });
+    if (error) {
+      return {
+        ok: false as const,
+        error: "A bio foi encontrada, mas não foi possível salvar a verificação. Tente novamente.",
+      };
+    }
+    return { ok: true as const };
   });
