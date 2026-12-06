@@ -6,6 +6,7 @@ type RobloxUser = {
   name: string;
   description: string;
   isBanned: boolean;
+  avatarUrl?: string;
 };
 
 const ROBLOX_USERNAME = /^[A-Za-z0-9_]{3,20}$/;
@@ -185,7 +186,10 @@ async function fetchRobloxJson<T>(url: string, init?: RequestInit): Promise<T> {
   throw lastError instanceof Error ? lastError : new Error("Roblox API request failed");
 }
 
-async function resolveRobloxUser(username: string): Promise<RobloxUser | null> {
+async function resolveRobloxUser(
+  username: string,
+  options: { includeAvatar?: boolean } = {},
+): Promise<RobloxUser | null> {
   const lookup = await fetchRobloxJson<{
     data?: Array<{ id: number; name: string; requestedUsername?: string }>;
   }>("https://users.roblox.com/v1/usernames/users", {
@@ -207,11 +211,25 @@ async function resolveRobloxUser(username: string): Promise<RobloxUser | null> {
     description?: string;
     isBanned?: boolean;
   }>(`https://users.roblox.com/v1/users/${match.id}`);
+  let avatarUrl: string | undefined;
+  if (options.includeAvatar) {
+    try {
+      const avatar = await fetchRobloxJson<{
+        data?: Array<{ imageUrl?: string; state?: string }>;
+      }>(
+        `https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=${profile.id}&size=150x150&format=Png&isCircular=true`,
+      );
+      avatarUrl = avatar.data?.[0]?.imageUrl;
+    } catch {
+      // A falha na miniatura não impede a verificação da bio pública.
+    }
+  }
   return {
     id: profile.id,
     name: profile.name,
     description: profile.description ?? "",
     isBanned: profile.isBanned === true,
+    ...(avatarUrl ? { avatarUrl } : {}),
   };
 }
 
@@ -242,8 +260,14 @@ async function signVerificationValue(value: string): Promise<string> {
     false,
     ["sign"],
   );
-  const signature = await globalThis.crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
-  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const signature = await globalThis.crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(value),
+  );
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  );
 }
 
 async function verificationPhrase(userId: string, username: string): Promise<string> {
@@ -257,12 +281,15 @@ async function verificationToken(userId: string, profile: RobloxUser): Promise<s
   return `${payload}:${await signVerificationValue(`verified:${payload}`)}`;
 }
 
-export async function isValidRobloxVerificationToken(userId: string, token: unknown): Promise<boolean> {
+export async function isValidRobloxVerificationToken(
+  userId: string,
+  token: unknown,
+): Promise<boolean> {
   if (typeof token !== "string") return false;
   const parts = token.split(":");
   if (parts.length !== 4 || parts[0] !== userId) return false;
   const payload = parts.slice(0, 3).join(":");
-  return parts[3] === await signVerificationValue(`verified:${payload}`);
+  return parts[3] === (await signVerificationValue(`verified:${payload}`));
 }
 
 function cleanUsername(value: unknown): string {
@@ -295,7 +322,7 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
 
     let username = cleanUsername(authResult.user.user_metadata?.["roblox_username"]);
     if (!ROBLOX_USERNAME.test(username)) {
-    const { data: profile } = await context.supabase
+      const { data: profile } = await context.supabase
         .from("profiles")
         .select("roblox_username")
         .eq("user_id", context.userId)
@@ -307,8 +334,19 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
     }
 
     const phrase = await verificationPhrase(context.userId, username);
+    let avatarUrl: string | undefined;
+    try {
+      avatarUrl = (await resolveRobloxUser(username, { includeAvatar: true }))?.avatarUrl;
+    } catch {
+      // A consulta opcional do avatar não pode bloquear a tela de verificação.
+    }
 
-    return { verified: false as const, phrase, username };
+    return {
+      verified: false as const,
+      phrase,
+      username,
+      ...(avatarUrl ? { avatarUrl } : {}),
+    };
   });
 
 export const verifyRobloxAccount = createServerFn({ method: "POST" })
