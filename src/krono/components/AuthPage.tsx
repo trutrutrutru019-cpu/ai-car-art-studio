@@ -1,6 +1,6 @@
 // @ts-nocheck
-import { useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   FaArrowLeft,
   FaCircleExclamation,
@@ -9,38 +9,33 @@ import {
   FaEyeSlash,
   FaGamepad,
   FaLock,
-} from 'react-icons/fa6';
-import { KronoLogo } from './KronoLogo';
-import { supabase } from '@/integrations/supabase/client';
-import { toAuthUser } from '../utils/authUser';
-import type { AuthUser } from '../types/trading';
-import { playSoundFx } from '../utils/soundFx';
-import { validateRobloxSignup } from '@/lib/roblox.functions';
+} from "react-icons/fa6";
+import { KronoLogo } from "./KronoLogo";
+import { supabase } from "@/integrations/supabase/client";
+import { toAuthUser } from "../utils/authUser";
+import type { AuthUser } from "../types/trading";
+import { playSoundFx } from "../utils/soundFx";
 
 interface AuthPageProps {
-  initialMode?: 'register' | 'login';
+  initialMode?: "register" | "login";
   onBack?: () => void;
   onAuthenticated: (user: AuthUser, token: string) => void;
 }
 
-type AuthMode = 'register' | 'login';
+type AuthMode = "register" | "login";
 
-export function AuthPage({
-  initialMode = 'login',
-  onBack,
-  onAuthenticated,
-}: AuthPageProps) {
+export function AuthPage({ initialMode = "login", onBack, onAuthenticated }: AuthPageProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
-  const [email, setEmail] = useState<string>('');
-  const [password, setPassword] = useState<string>('');
-  const [robloxUsername, setRobloxUsername] = useState<string>('');
+  const [email, setEmail] = useState<string>("");
+  const [password, setPassword] = useState<string>("");
+  const [robloxUsername, setRobloxUsername] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleModeSwitch = (nextMode: AuthMode) => {
     if (nextMode !== mode) {
-      playSoundFx('filter');
+      playSoundFx("filter");
     }
     setMode(nextMode);
     setError(null);
@@ -54,44 +49,35 @@ export function AuthPage({
     const cleanRoblox = robloxUsername.trim();
 
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      playSoundFx('error');
-      setError('Informe um endereço de email válido.');
+      playSoundFx("error");
+      setError("Informe um endereço de email válido.");
       return;
     }
     if (password.length < 6) {
-      playSoundFx('error');
-      setError('A senha precisa ter pelo menos 6 caracteres.');
+      playSoundFx("error");
+      setError("A senha precisa ter pelo menos 6 caracteres.");
       return;
     }
-    if (mode === 'register' && !/^[a-zA-Z0-9_]{3,20}$/.test(cleanRoblox)) {
-      playSoundFx('error');
+    if (mode === "register" && !/^[a-zA-Z0-9_]{3,20}$/.test(cleanRoblox)) {
+      playSoundFx("error");
       setError(
-        'O nome de usuário do Roblox deve ter entre 3 e 20 caracteres (letras, números ou _).'
+        "O nome de usuário do Roblox deve ter entre 3 e 20 caracteres (letras, números ou _).",
       );
       return;
     }
 
     setIsSubmitting(true);
     try {
-      let verifiedRobloxUsername = cleanRoblox;
-      if (mode === 'register') {
-        const robloxCheck = await validateRobloxSignup({
-          data: { username: cleanRoblox },
-        });
-        if (!robloxCheck.ok) {
-          playSoundFx('error');
-          setError(robloxCheck.error);
-          return;
-        }
-        verifiedRobloxUsername = robloxCheck.username;
-      }
+      // O nome Roblox é apenas cadastrado nesta etapa. A confirmação real,
+      // pela bio pública, acontece depois do login na etapa obrigatória de verificação.
+      const verifiedRobloxUsername = cleanRoblox;
 
       const referralCode = new URLSearchParams(window.location.search)
-        .get('ref')
+        .get("ref")
         ?.trim()
         .slice(0, 32);
       const result =
-        mode === 'register'
+        mode === "register"
           ? await supabase.auth.signUp({
               email: cleanEmail,
               password,
@@ -106,31 +92,31 @@ export function AuthPage({
           : await supabase.auth.signInWithPassword({ email: cleanEmail, password });
 
       if (result.error) {
-        playSoundFx('error');
+        playSoundFx("error");
         const msg = result.error.message.toLowerCase();
         setError(
-          msg.includes('invalid login')
-            ? 'Email ou senha inválidos.'
-            : msg.includes('already registered')
-              ? 'Este email já está cadastrado.'
-              : msg.includes('email not confirmed')
-                ? 'Confirme seu email antes de entrar.'
-                : 'Não foi possível concluir a autenticação.'
+          msg.includes("invalid login")
+            ? "Email ou senha inválidos."
+            : msg.includes("already registered")
+              ? "Este email já está cadastrado."
+              : msg.includes("email not confirmed")
+                ? "Confirme seu email antes de entrar."
+                : "Não foi possível concluir a autenticação.",
         );
         return;
       }
       if (!result.data.session || !result.data.user) {
-        playSoundFx('coin');
-        setError('Conta criada! Confira seu email para confirmar e depois entre.');
+        playSoundFx("coin");
+        setError("Conta criada! Confira seu email para confirmar e depois entre.");
         return;
       }
       const data = { user: toAuthUser(result.data.user), token: result.data.session.access_token };
 
-      playSoundFx('coin');
+      playSoundFx("coin");
       onAuthenticated(data.user, data.token);
     } catch {
-      playSoundFx('error');
-      setError('Erro de conexão com o servidor. Tente novamente.');
+      playSoundFx("error");
+      setError("Erro de conexão com o servidor. Tente novamente.");
     } finally {
       setIsSubmitting(false);
     }
@@ -144,7 +130,7 @@ export function AuthPage({
             type="button"
             onClick={() => {
               if (onBack) {
-                playSoundFx('nav');
+                playSoundFx("nav");
                 onBack();
               }
             }}
@@ -158,7 +144,7 @@ export function AuthPage({
             <button
               type="button"
               onClick={() => {
-                playSoundFx('nav');
+                playSoundFx("nav");
                 onBack();
               }}
               className="inline-flex items-center gap-1.5 text-xs text-[var(--k-text-sec)] transition-colors hover:text-white cursor-pointer whitespace-nowrap"
@@ -174,12 +160,12 @@ export function AuthPage({
         <motion.section
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.28, ease: 'easeOut' }}
-          aria-label={mode === 'register' ? 'Criar conta' : 'Fazer login'}
+          transition={{ duration: 0.28, ease: "easeOut" }}
+          aria-label={mode === "register" ? "Criar conta" : "Fazer login"}
           className="w-full max-w-[420px] rounded-2xl bg-[var(--k-surface)] p-6 sm:p-7"
         >
           <div className="flex items-center gap-0.5 rounded-xl bg-[var(--k-recessed)] p-1">
-            {(['login', 'register'] as const).map((item) => {
+            {(["login", "register"] as const).map((item) => {
               const active = mode === item;
               return (
                 <button
@@ -187,18 +173,18 @@ export function AuthPage({
                   type="button"
                   onClick={() => handleModeSwitch(item)}
                   className={`relative flex-1 rounded-lg py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                    active ? 'text-white' : 'text-[var(--k-text-sec)] hover:text-white'
+                    active ? "text-white" : "text-[var(--k-text-sec)] hover:text-white"
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="auth-mode-pill"
-                      transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                      transition={{ type: "spring", stiffness: 460, damping: 34 }}
                       className="absolute inset-0 rounded-lg bg-[var(--k-accent-blue)]"
                     />
                   )}
                   <span className="relative z-10">
-                    {item === 'login' ? 'Entrar' : 'Criar conta'}
+                    {item === "login" ? "Entrar" : "Criar conta"}
                   </span>
                 </button>
               );
@@ -206,7 +192,7 @@ export function AuthPage({
           </div>
 
           <h1 className="mt-5 text-lg font-semibold tracking-tight text-white">
-            {mode === 'login' ? 'Entrar na conta' : 'Criar conta'}
+            {mode === "login" ? "Entrar na conta" : "Criar conta"}
           </h1>
 
           <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
@@ -247,13 +233,11 @@ export function AuthPage({
                 <FaLock className="ml-3 h-3.5 w-3.5 shrink-0 text-[var(--k-text-muted)]" />
                 <input
                   id="auth-password"
-                  type={showPassword ? 'text' : 'password'}
+                  type={showPassword ? "text" : "password"}
                   required
                   minLength={6}
                   maxLength={128}
-                  autoComplete={
-                    mode === 'register' ? 'new-password' : 'current-password'
-                  }
+                  autoComplete={mode === "register" ? "new-password" : "current-password"}
                   value={password}
                   onChange={(e) => {
                     setError(null);
@@ -265,7 +249,7 @@ export function AuthPage({
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                  aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
                   className="pr-3 text-[var(--k-text-muted)] transition-colors hover:text-white cursor-pointer"
                 >
                   {showPassword ? (
@@ -278,13 +262,13 @@ export function AuthPage({
             </div>
 
             <AnimatePresence initial={false}>
-              {mode === 'register' && (
+              {mode === "register" && (
                 <motion.div
                   key="auth-roblox-field"
                   initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
+                  animate={{ opacity: 1, height: "auto" }}
                   exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.18, ease: 'easeOut' }}
+                  transition={{ duration: 0.18, ease: "easeOut" }}
                   className="overflow-hidden"
                 >
                   <label
@@ -336,11 +320,7 @@ export function AuthPage({
               disabled={isSubmitting}
               className="mt-1 min-h-[44px] rounded-xl bg-[var(--k-accent-green)] px-5 py-2.5 text-sm font-semibold text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.22)] transition-all hover:bg-[var(--k-accent-green-hover)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer"
             >
-              {isSubmitting
-                ? 'Processando...'
-                : mode === 'login'
-                ? 'Entrar'
-                : 'Criar conta'}
+              {isSubmitting ? "Processando..." : mode === "login" ? "Entrar" : "Criar conta"}
             </button>
           </form>
         </motion.section>
