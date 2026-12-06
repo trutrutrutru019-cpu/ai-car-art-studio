@@ -40,6 +40,11 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const autoCheckInFlight = useRef(false);
+  const onVerifiedRef = useRef(onVerified);
+
+  useEffect(() => {
+    onVerifiedRef.current = onVerified;
+  }, [onVerified]);
 
   const loadChallenge = useCallback(async () => {
     setIsLoading(true);
@@ -48,7 +53,7 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
     try {
       const result = await withTimeout(getRobloxVerificationChallenge(), 5_000);
       if (result.verified) {
-        onVerified();
+        onVerifiedRef.current();
         return;
       }
       setChallenge(result);
@@ -61,7 +66,7 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
     } finally {
       setIsLoading(false);
     }
-  }, [onVerified]);
+  }, []);
 
   useEffect(() => {
     void loadChallenge();
@@ -70,17 +75,25 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
   useEffect(() => {
     if (!challenge) return;
 
+    let attempts = 0;
+
     const checkAutomatically = async () => {
-      if (autoCheckInFlight.current) return;
+      if (attempts >= 6 || autoCheckInFlight.current) return;
+      attempts += 1;
       autoCheckInFlight.current = true;
       try {
         const result = await withTimeout(verifyRobloxAccount(), 8_000);
-        if (result.ok) onVerified();
+        if (result.ok) onVerifiedRef.current();
       } catch {
         // A bio ausente ou uma consulta lenta não interrompe a tela. O usuário
         // pode usar o botão manual a qualquer momento.
       } finally {
         autoCheckInFlight.current = false;
+        if (attempts >= 6) {
+          setNotice(
+            "Verificação automática pausada. Clique em verificar quando atualizar sua bio.",
+          );
+        }
       }
     };
 
@@ -88,7 +101,7 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
       void checkAutomatically();
     }, 5_000);
     return () => window.clearInterval(interval);
-  }, [challenge, onVerified]);
+  }, [challenge]);
 
   const handleCopy = async () => {
     if (!challenge?.phrase) return;
