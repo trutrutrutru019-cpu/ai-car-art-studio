@@ -279,10 +279,9 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: authResult, error: authError } = await supabaseAdmin.auth.admin.getUserById(
-      context.userId,
-    );
-    if (authError || !authResult.user) throw new Error("Não foi possível carregar a conta.");
+    const { data: authResult, error: authError } = await context.supabase.auth.getUser();
+    if (authError || !authResult.user)
+      throw new Error("Não foi possível carregar a conta autenticada.");
 
     const metadata = authResult.user.app_metadata ?? {};
     if (metadata["roblox_verified"] === true) {
@@ -321,9 +320,7 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: authResult, error: authError } = await supabaseAdmin.auth.admin.getUserById(
-      context.userId,
-    );
+    const { data: authResult, error: authError } = await context.supabase.auth.getUser();
     if (authError || !authResult.user) {
       return { ok: false as const, error: "Não foi possível confirmar sua sessão." };
     }
