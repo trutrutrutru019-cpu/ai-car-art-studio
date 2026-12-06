@@ -3,11 +3,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   FaArrowUpRightFromSquare,
-  FaCheck,
   FaChevronRight,
   FaCircleCheck,
   FaCoins,
-  FaCopy,
   FaGamepad,
   FaGift,
   FaLink,
@@ -27,47 +25,6 @@ export const MIN_DEPOSIT_ROBUX = 100;
 export const MIN_WITHDRAWAL_ROBUX = 200;
 
 type WalletStep = 'method' | 'robux' | 'crypto';
-type CryptoAssetId = 'USDT' | 'BTC' | 'ETH' | 'SOL';
-
-interface CryptoAssetConfig {
-  id: CryptoAssetId;
-  name: string;
-  network: string;
-  color: string;
-  address: string;
-}
-
-const CRYPTO_ASSETS: CryptoAssetConfig[] = [
-  {
-    id: 'USDT',
-    name: 'Tether',
-    network: 'TRC20',
-    color: '#26A17B',
-    address: 'TX8mK4vP9qR2nL7wZ3cF6hJ1sB5yD8uN4pA',
-  },
-  {
-    id: 'BTC',
-    name: 'Bitcoin',
-    network: 'Bitcoin',
-    color: '#F7931A',
-    address: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh',
-  },
-  {
-    id: 'ETH',
-    name: 'Ethereum',
-    network: 'ERC20',
-    color: '#627EEA',
-    address: '0x71C7656EC7ab88b098defB751B7401B5f6d8976F',
-  },
-  {
-    id: 'SOL',
-    name: 'Solana',
-    network: 'Solana',
-    color: '#14F195',
-    address: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
-  },
-];
-
 interface WalletPageProps {
   initialTab: 'deposit' | 'withdraw';
   balance: number;
@@ -88,11 +45,6 @@ interface WalletPageProps {
   onWithdraw: (
     amount: number,
     robuxUsername: string
-  ) => { ok: boolean; message: string };
-  onCryptoWithdraw?: (
-    amount: number,
-    asset: string,
-    address: string
   ) => { ok: boolean; message: string };
   onNotify: (message: string, tone: 'error' | 'success') => void;
 }
@@ -140,7 +92,6 @@ export function WalletPage({
   onClose,
   onDeposit,
   onWithdraw,
-  onCryptoWithdraw,
   onNotify,
 }: WalletPageProps) {
   const [tab, setTab] = useState<'deposit' | 'withdraw'>(initialTab);
@@ -159,13 +110,6 @@ export function WalletPage({
     robuxUsername: string;
     createdAt: number;
   } | null>(null);
-
-  // Crypto state
-  const [selectedCrypto, setSelectedCrypto] = useState<CryptoAssetId>('USDT');
-  const [cryptoDepositInput, setCryptoDepositInput] = useState<string>('');
-  const [cryptoWithdrawInput, setCryptoWithdrawInput] = useState<string>('');
-  const [cryptoAddressInput, setCryptoAddressInput] = useState<string>('');
-  const [copiedAddress, setCopiedAddress] = useState<boolean>(false);
 
   const activeAccounts = useMemo(
     () =>
@@ -291,23 +235,6 @@ export function WalletPage({
   const canWithdraw =
     !isWithdrawBelowMin && !isWithdrawAboveBalance && !isWithdrawUserMissing;
 
-  const currentCrypto = useMemo(
-    () => CRYPTO_ASSETS.find((a) => a.id === selectedCrypto) ?? CRYPTO_ASSETS[0],
-    [selectedCrypto]
-  );
-
-  const cryptoDepositNumeric = Number(cryptoDepositInput);
-  const isCryptoDepositValid =
-    Number.isFinite(cryptoDepositNumeric) && cryptoDepositNumeric >= 1;
-
-  const cryptoAvailableBalance = icebuxBalance ?? balance;
-  const cryptoWithdrawNumeric = Number(cryptoWithdrawInput);
-  const isCryptoWithdrawValid =
-    Number.isFinite(cryptoWithdrawNumeric) &&
-    cryptoWithdrawNumeric >= 10 &&
-    cryptoWithdrawNumeric <= cryptoAvailableBalance &&
-    cryptoAddressInput.trim().length >= 8;
-
   const handleSaveAccount = () => {
     const trimmed = accountDraft.trim();
     if (!trimmed) {
@@ -371,73 +298,6 @@ export function WalletPage({
       robuxUsername: cleanRobuxUser,
       createdAt: Date.now(),
     });
-  };
-
-  const handleCopyCryptoAddress = async () => {
-    try {
-      await navigator.clipboard.writeText(currentCrypto.address);
-      setCopiedAddress(true);
-      playSoundFx('copy_clip');
-      onNotify(`Endereço ${currentCrypto.id} copiado.`, 'success');
-      window.setTimeout(() => setCopiedAddress(false), 1800);
-    } catch {
-      playSoundFx('error');
-      onNotify('Não foi possível copiar o endereço.', 'error');
-    }
-  };
-
-  const handleCryptoDepositSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isCryptoDepositValid) {
-      playSoundFx('error');
-      onNotify('Informe um valor mínimo de $1.', 'error');
-      return;
-    }
-    const clean = Number(cryptoDepositNumeric.toFixed(2));
-    onDeposit(clean, undefined, currentCrypto.id);
-    playSoundFx('coin');
-    onNotify(
-      `Depósito via ${currentCrypto.id} de 🧊 ${clean.toLocaleString('en-US')} creditado.`,
-      'success'
-    );
-    setCryptoDepositInput('');
-    onClose();
-  };
-
-  const handleCryptoWithdrawSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!Number.isFinite(cryptoWithdrawNumeric) || cryptoWithdrawNumeric < 10) {
-      playSoundFx('error');
-      onNotify('Valor mínimo de saque crypto: $10.', 'error');
-      return;
-    }
-    if (cryptoWithdrawNumeric > cryptoAvailableBalance) {
-      playSoundFx('error');
-      onNotify('Saldo insuficiente em IceBux.', 'error');
-      return;
-    }
-    const addr = cryptoAddressInput.trim();
-    if (addr.length < 8) {
-      playSoundFx('error');
-      onNotify('Informe um endereço de carteira válido.', 'error');
-      return;
-    }
-    if (!onCryptoWithdraw) return;
-    const result = onCryptoWithdraw(
-      Number(cryptoWithdrawNumeric.toFixed(2)),
-      currentCrypto.id,
-      addr
-    );
-    if (!result.ok) {
-      playSoundFx('error');
-      onNotify(result.message, 'error');
-      return;
-    }
-    playSoundFx('coin');
-    onNotify(result.message, 'success');
-    setCryptoWithdrawInput('');
-    setCryptoAddressInput('');
-    onClose();
   };
 
   const renderDepositWithdrawSwitch = () => (
@@ -616,160 +476,11 @@ export function WalletPage({
             transition={{ duration: 0.14, ease: 'easeOut' }}
             className="flex flex-col gap-3.5"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2">
-                <span
-                  className="inline-block h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: currentCrypto.color }}
-                />
-                <h3 className="text-base font-semibold text-white">
-                  {currentCrypto.id}
-                </h3>
-                <span className="rounded-md bg-[var(--k-recessed)] px-2 py-0.5 font-mono text-[11px] text-[var(--k-text-soft)]">
-                  {currentCrypto.network}
-                </span>
-                <span className="rounded-md bg-[var(--k-recessed)] px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[#4ADE80]">
-                  🧊 {cryptoAvailableBalance.toLocaleString('en-US')}
-                </span>
-              </div>
-
-              {renderDepositWithdrawSwitch()}
+            <div role="status" className="flex flex-col items-center gap-2 rounded-xl bg-[var(--k-recessed)] px-5 py-8 text-center">
+              <FaCoins className="h-6 w-6 text-[#F7931A]" />
+              <p className="text-sm font-semibold text-white">Crypto indisponível no momento</p>
+              <p className="max-w-sm text-xs leading-relaxed text-[var(--k-text-muted)]">Essa opção ainda está sendo preparada. Em breve estará disponível.</p>
             </div>
-
-            {/* Asset Switcher */}
-            <div className="grid grid-cols-4 gap-1.5 rounded-xl bg-[var(--k-recessed)] p-1.5">
-              {CRYPTO_ASSETS.map((asset) => {
-                const active = asset.id === selectedCrypto;
-                return (
-                  <button
-                    key={asset.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedCrypto(asset.id);
-                      setCopiedAddress(false);
-                    }}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2 font-mono text-xs font-semibold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--k-accent-blue)] text-white shadow-sm'
-                        : 'text-[var(--k-text-sec)] hover:bg-[var(--k-hover)] hover:text-white'
-                    }`}
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full shrink-0"
-                      style={{ backgroundColor: asset.color }}
-                    />
-                    <span>{asset.id}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {tab === 'deposit' ? (
-              <form
-                onSubmit={handleCryptoDepositSubmit}
-                className="flex flex-col gap-3"
-              >
-                <div className="rounded-xl bg-[var(--k-recessed)] p-3.5">
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--k-text-sec)]">
-                    <span>{currentCrypto.network}</span>
-                    <button
-                      type="button"
-                      onClick={handleCopyCryptoAddress}
-                      className="inline-flex items-center gap-1 rounded-md bg-[var(--k-hover)] px-2 py-1 font-mono text-[11px] text-white transition-colors hover:bg-[var(--k-active)] cursor-pointer"
-                    >
-                      {copiedAddress ? (
-                        <>
-                          <FaCheck className="h-3 w-3 text-[#4ADE80]" />
-                          <span>Copiado</span>
-                        </>
-                      ) : (
-                        <>
-                          <FaCopy className="h-3 w-3" />
-                          <span>Copiar</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                  <div className="mt-2 break-all font-mono text-xs text-white select-all">
-                    {currentCrypto.address}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2.5 rounded-xl bg-[var(--k-recessed)] px-3.5 py-3 focus-within:ring-2 focus-within:ring-[#4ADE80]/60 transition-shadow">
-                  <span className="font-mono text-base font-bold text-[#4ADE80]">
-                    $
-                  </span>
-                  <input
-                    id="wallet-crypto-deposit-amount"
-                    type="number"
-                    min={1}
-                    step="any"
-                    aria-label="Valor do depósito"
-                    value={cryptoDepositInput}
-                    onChange={(e) => setCryptoDepositInput(e.target.value)}
-                    placeholder="Digite o valor"
-                    className="w-full bg-transparent font-mono text-xl font-bold tabular-nums text-white outline-none placeholder:text-sm placeholder:font-normal placeholder:text-[var(--k-text-muted)]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={!isCryptoDepositValid}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--k-accent-green)] px-5 py-2.5 text-sm font-semibold text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.22)] transition-colors hover:bg-[var(--k-accent-green-hover)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <span>Depositar</span>
-                  <span className="font-mono tabular-nums">
-                    ${isCryptoDepositValid ? cryptoDepositNumeric : 0}
-                  </span>
-                </button>
-              </form>
-            ) : (
-              <form
-                onSubmit={handleCryptoWithdrawSubmit}
-                className="flex flex-col gap-3"
-              >
-                <input
-                  id="wallet-crypto-withdraw-address"
-                  type="text"
-                  aria-label={`Endereço ${currentCrypto.id}`}
-                  value={cryptoAddressInput}
-                  onChange={(e) => setCryptoAddressInput(e.target.value)}
-                  placeholder={`Endereço ${currentCrypto.id} (${currentCrypto.network})`}
-                  className="w-full rounded-xl bg-[var(--k-recessed)] px-3.5 py-3 font-mono text-xs text-white outline-none focus:ring-2 focus:ring-[var(--k-accent-blue)] placeholder:text-[var(--k-text-muted)]"
-                />
-
-                <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--k-recessed)] px-3.5 py-3 focus-within:ring-2 focus-within:ring-[#4ADE80]/60 transition-shadow">
-                  <div className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-[#4ADE80]">
-                      $
-                    </span>
-                    <input
-                      id="wallet-crypto-withdraw-amount"
-                      type="number"
-                      min={10}
-                      step="any"
-                      aria-label="Valor do saque"
-                      value={cryptoWithdrawInput}
-                      onChange={(e) => setCryptoWithdrawInput(e.target.value)}
-                      placeholder="Mínimo $10"
-                      className="w-full bg-transparent font-mono text-sm font-semibold tabular-nums text-white outline-none placeholder:font-normal placeholder:text-[var(--k-text-muted)]"
-                    />
-                  </div>
-                  <span className="shrink-0 font-mono text-[11px] font-semibold text-[#4ADE80]">
-                    {currentCrypto.id}
-                  </span>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={!isCryptoWithdrawValid}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[var(--k-accent-green)] px-5 py-2.5 text-sm font-semibold text-white shadow-[inset_0_-2px_0_rgba(0,0,0,0.22)] transition-colors hover:bg-[var(--k-accent-green-hover)] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  <FaMoneyBillTransfer className="h-4 w-4 shrink-0" />
-                  <span>Sacar {currentCrypto.id}</span>
-                </button>
-              </form>
-            )}
           </motion.div>
         )}
 

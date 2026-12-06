@@ -713,6 +713,58 @@ export function initSymbolMarketBaseline(symbol: PairSymbol, candles: Candle[]):
   }
 }
 
+export function applyLivePriceTick(
+  candles: Candle[],
+  price: number,
+  timestampMs: number,
+  volume = 0
+): Candle[] {
+  if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(timestampMs)) {
+    return candles;
+  }
+
+  const bucketMs = TIMEFRAME_MS['15m'];
+  const bucketTime = Math.floor(timestampMs / bucketMs) * bucketMs;
+  const safeVolume = Number.isFinite(volume) && volume > 0 ? volume : 0;
+  const last = candles.at(-1);
+
+  if (!last || !isValidCandle(last)) {
+    return [{
+      time: bucketTime,
+      open: price,
+      high: price,
+      low: price,
+      close: price,
+      volume: safeVolume,
+    }];
+  }
+
+  const lastBucket = Math.floor(last.time / bucketMs) * bucketMs;
+  if (bucketTime < lastBucket) return candles;
+
+  const next = candles.slice();
+  if (bucketTime === lastBucket) {
+    next[next.length - 1] = {
+      ...last,
+      high: Math.max(last.high, price),
+      low: Math.min(last.low, price),
+      close: price,
+      volume: last.volume + safeVolume,
+    };
+  } else {
+    next.push({
+      time: bucketTime,
+      open: price,
+      high: price,
+      low: price,
+      close: price,
+      volume: safeVolume,
+    });
+  }
+
+  return next.length > 160 ? next.slice(-160) : next;
+}
+
 function pickNextRegime(
   current: MicroRegime,
   profile: CoinMotionProfile
@@ -925,7 +977,7 @@ export function stepRealAnchoredCandle(
 
   const decimals = PAIR_CONFIGS[symbol].priceDecimals;
   const minPriceStep = Number((10 ** -decimals).toFixed(decimals));
-  const chartStepMs = TIMEFRAME_MS['15m'];
+  const chartStepMs = TIMEFRAME_MS['5s'];
   const currentBucket = Math.floor(nowMs / TIMEFRAME_MS['5s']);
   const current = last.close;
   const baseline = MOTION_BASELINE[symbol];
@@ -1055,7 +1107,7 @@ export function stepRealAnchoredCandle(
   if (baseline.lastBucket === -1 || currentBucket > baseline.lastBucket) {
     baseline.lastBucket = currentBucket;
     const newCandle: Candle = {
-      time: last.time + chartStepMs,
+      time: Math.max(last.time + chartStepMs, currentBucket * chartStepMs),
       open: current,
       high: tickHigh,
       low: tickLow,

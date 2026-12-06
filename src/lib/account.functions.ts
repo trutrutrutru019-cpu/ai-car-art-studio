@@ -93,21 +93,26 @@ export const loadAccount = createServerFn({ method: "POST" })
       .eq("user_id", userId)
       .maybeSingle();
 
+    let meta: Record<string, unknown> | undefined;
+    try {
+      const { data: me } = await supabase.auth.getUser();
+      meta = me?.user?.user_metadata as Record<string, unknown> | undefined;
+    } catch {
+      // The authenticated middleware already checked the session.
+    }
+
     if (!profile) {
-      let roblox = "";
-      try {
-        const { data: me } = await supabase.auth.getUser();
-        const meta = me?.user?.user_metadata as Record<string, unknown> | undefined;
-        if (typeof meta?.["roblox_username"] === "string") {
-          roblox = meta["roblox_username"];
-        }
-      } catch {
-        // Profile is created with an empty name; the player can set it later.
-      }
       await supabase.from("profiles").upsert({
         user_id: userId,
-        roblox_username: roblox,
-        username: roblox,
+        roblox_username: typeof meta?.["roblox_username"] === "string" ? meta["roblox_username"] : "",
+        username: typeof meta?.["roblox_username"] === "string" ? meta["roblox_username"] : "",
+      });
+    }
+
+    const signupReferralCode = meta?.["referral_code"];
+    if (typeof signupReferralCode === "string" && /^[a-z0-9_-]{3,32}$/i.test(signupReferralCode)) {
+      await supabase.rpc("apply_referral_code_for_current_user", {
+        p_code: signupReferralCode,
       });
     }
 

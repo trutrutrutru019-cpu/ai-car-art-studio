@@ -303,38 +303,3 @@ export const COPY_TRADERS: CopyTrader[] = [
     ],
   },
 ];
-
-export const INITIAL_REFERRAL_FRIENDS: ReferralFriend[] = [
-  {
-    id: 'ref-1',
-    username: 'pedro_k9',
-    joinedAt: '18 Nov 2026',
-    volumeUsd: 3200,
-    commissionEarned: 160.0,
-    status: 'ATIVO',
-  },
-  {
-    id: 'ref-2',
-    username: 'lara.btc',
-    joinedAt: '21 Nov 2026',
-    volumeUsd: 2100,
-    commissionEarned: 105.0,
-    status: 'ATIVO',
-  },
-  {
-    id: 'ref-3',
-    username: 'gab_scalp',
-    joinedAt: '23 Nov 2026',
-    volumeUsd: 950,
-    commissionEarned: 47.5,
-    status: 'ATIVO',
-  },
-  {
-    id: 'ref-4',
-    username: 'vinicius_r',
-    joinedAt: '25 Nov 2026',
-    volumeUsd: 0,
-    commissionEarned: 0,
-    status: 'PENDENTE',
-  },
-];

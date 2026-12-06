@@ -32,6 +32,12 @@ import { AuthPage } from './components/AuthPage';
 import { supabase } from '@/integrations/supabase/client';
 import { toAuthUser } from './utils/authUser';
 import { loadAccount, openRound, settleRound } from '@/lib/account.functions';
+import {
+  claimReferralRewards,
+  loadPublicLeaderboard,
+  loadReferralDashboard,
+  saveReferralCode,
+} from '@/lib/referral.functions';
 import { adminSignIn } from '@/lib/admin.functions';
 import {
   AutoTradePanel,
@@ -77,9 +83,9 @@ import {
 } from './data/coins';
 import {
   COPY_TRADERS,
-  INITIAL_REFERRAL_FRIENDS,
   type ActiveCopyPosition,
   type CopyTrader,
+  type ReferralFriend,
 } from './data/copyTraders';
 import {
   DEFAULT_FREE_MONEY_LOSS_THRESHOLD,
@@ -95,6 +101,7 @@ import {
   ALL_PAIRS,
   LIVE_TICK_MS,
   PAIR_CONFIGS,
+  applyLivePriceTick,
   computeCandleSentiment,
   createInitialPairMap,
   fetchRealKlines,
@@ -119,6 +126,7 @@ import {
   getBaseTierWinPct,
   isAmountInLiquidityRange,
   isLiquidityTargetActive,
+  normalizeWinProbability,
 } from './utils/adminAlgorithm';
 import { playSoundFx, setSoundEffectsEnabled } from './utils/soundFx';
 import type {
@@ -151,7 +159,6 @@ const WALLET_TX_KEY = 'krono_wallet_tx_v1';
 const HOUSE_LEDGER_KEY = 'krono_house_ledger_v1';
 const THEME_STORAGE_KEY = 'krono_theme_v1';
 const COPY_TRADES_KEY = 'krono_copy_trades_v1';
-const REFERRALS_KEY = 'krono_referrals_v1';
 const USER_COMMUNITIES_KEY = 'krono_user_communities_v1';
 const USER_PROFILE_KEY = 'krono_user_profile_v1';
 const COINS_WALLET_KEY = 'krono_coins_wallet_v1';
@@ -245,27 +252,6 @@ function loadActiveCopies(): ActiveCopyPosition[] {
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
-  }
-}
-
-function loadReferralState(): { claimable: number; claimedTotal: number } {
-  try {
-    const raw = localStorage.getItem(REFERRALS_KEY);
-    if (!raw) return { claimable: 312.5, claimedTotal: 0 };
-    const parsed = JSON.parse(raw) as { claimable?: number; claimedTotal?: number };
-    return {
-      claimable:
-        typeof parsed.claimable === 'number' && Number.isFinite(parsed.claimable)
-          ? parsed.claimable
-          : 312.5,
-      claimedTotal:
-        typeof parsed.claimedTotal === 'number' &&
-        Number.isFinite(parsed.claimedTotal)
-          ? parsed.claimedTotal
-          : 0,
-    };
-  } catch {
-    return { claimable: 312.5, claimedTotal: 0 };
   }
 }
 
@@ -972,7 +958,7 @@ function calculateTradeWinChance(
       { housePnL, recentTrades: history }
     );
     return {
-      winProb: Math.max(0.05, Number((adjustedPct / 100).toFixed(2))),
+      winProb: normalizeWinProbability(adjustedPct),
       bonusApplied: false,
       penaltyApplied: true,
       penaltyLevel: 2,
@@ -1002,7 +988,7 @@ function calculateTradeWinChance(
       { housePnL, recentTrades: history }
     );
     return {
-      winProb: Math.max(0.05, Number((adjustedPct / 100).toFixed(2))),
+      winProb: normalizeWinProbability(adjustedPct),
       bonusApplied: false,
       penaltyApplied: true,
       penaltyLevel: 1,
@@ -1028,10 +1014,7 @@ function calculateTradeWinChance(
     housePnL,
     recentTrades: history,
   });
-  const winProb = Math.max(
-    0.05,
-    Math.min(0.95, Number((finalPct / 100).toFixed(2)))
-  );
+  const winProb = normalizeWinProbability(finalPct);
 
   return {
     winProb,
@@ -1321,7 +1304,16 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
   const [referralState, setReferralState] = useState<{
     claimable: number;
     claimedTotal: number;
-  }>(() => loadReferralState());
+  }>({ claimable: 0, claimedTotal: 0 });
+  const [referralCode, setReferralCode] = useState<string | null>(null);
+  const [referralFriends, setReferralFriends] = useState<ReferralFriend[]>([]);
+  const [isReferralLoading, setIsReferralLoading] = useState(false);
+  const [isSavingReferralCode, setIsSavingReferralCode] = useState(false);
+  const [leaderboardEntries, setLeaderboardEntries] = useState({
+    ICEBUX: [],
+    FAKEBUX: [],
+  });
+  const [isLeaderboardLoading, setIsLeaderboardLoading] = useState(false);
   const [userCommunities, setUserCommunities] = useState<CopyTrader[]>(() =>
     loadUserCommunities()
   );
@@ -1397,6 +1389,8 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
   const activeTradesRef = useRef<BinaryTrade[]>(activeTrades);
   const secureOpeningRef = useRef(false);
   const settlingIdsRef = useRef<Set<string>>(new Set());
+  const settlementRetryAtRef = useRef<Map<string, number>>(new Map());
+  const settlementRetryDelayRef = useRef<Map<string, number>>(new Map());
   activeTradesRef.current = activeTrades;
   const marketClosedUntilRef = useRef<number | null>(marketClosedUntil);
   marketClosedUntilRef.current = marketClosedUntil;
@@ -1581,14 +1575,6 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
       // Ignore storage quota errors
     }
   }, [activeCopies]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(REFERRALS_KEY, JSON.stringify(referralState));
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [referralState]);
 
   useEffect(() => {
     try {
@@ -1787,6 +1773,92 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
     return () => { active = false; };
   }, [authUser, showCornerToast]);
 
+  const refreshReferralDashboard = useCallback(async () => {
+    if (!authUser) return;
+    setIsReferralLoading(true);
+    try {
+      const snapshot = await loadReferralDashboard({ data: {} });
+      setReferralCode(snapshot.referralCode);
+      setReferralFriends(snapshot.friends.map((friend) => ({
+        id: friend.id,
+        username: friend.username,
+        joinedAt: friend.joinedAt,
+        volumeUsd: friend.volume,
+        commissionEarned: friend.commission,
+        status: friend.status,
+      })));
+      setReferralState({
+        claimable: snapshot.claimable,
+        claimedTotal: snapshot.claimedTotal,
+      });
+    } finally {
+      setIsReferralLoading(false);
+    }
+  }, [authUser]);
+
+  useEffect(() => {
+    if (!authUser || activeNavTab !== 'referrals') return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const snapshot = await loadReferralDashboard({ data: {} });
+        if (!active) return;
+        setReferralCode(snapshot.referralCode);
+        setReferralFriends(snapshot.friends.map((friend) => ({
+          id: friend.id,
+          username: friend.username,
+          joinedAt: friend.joinedAt,
+          volumeUsd: friend.volume,
+          commissionEarned: friend.commission,
+          status: friend.status,
+        })));
+        setReferralState({ claimable: snapshot.claimable, claimedTotal: snapshot.claimedTotal });
+      } catch {
+        if (active) showCornerToast('Não foi possível carregar seus referrals.');
+      }
+    };
+    setIsReferralLoading(true);
+    void refresh().finally(() => { if (active) setIsReferralLoading(false); });
+    const timer = window.setInterval(() => { void refresh(); }, 20_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [authUser, activeNavTab, showCornerToast]);
+
+  useEffect(() => {
+    if (!authUser || activeNavTab !== 'ranking') return;
+    let active = true;
+    setIsLeaderboardLoading(true);
+    Promise.all([
+      loadPublicLeaderboard({ data: { currency: 'ICEBUX' } }),
+      loadPublicLeaderboard({ data: { currency: 'FAKEBUX' } }),
+    ]).then(([icebux, fakebux]) => {
+      if (active) setLeaderboardEntries({ ICEBUX: icebux, FAKEBUX: fakebux });
+    }).catch(() => {
+      if (active) showCornerToast('Não foi possível carregar o ranking.');
+    }).finally(() => {
+      if (active) setIsLeaderboardLoading(false);
+    });
+    return () => { active = false; };
+  }, [authUser, activeNavTab, showCornerToast]);
+
+  const handleSaveReferralCode = useCallback(async (code: string) => {
+    setIsSavingReferralCode(true);
+    try {
+      const result = await saveReferralCode({ data: { code } });
+      if (!result.ok) {
+        showCornerToast(result.error, 'error');
+        return;
+      }
+      setReferralCode(result.code);
+      playSoundFx('coin');
+      showCornerToast('Seu código de referral foi criado.', 'success');
+      await refreshReferralDashboard();
+    } catch {
+      showCornerToast('Não foi possível salvar o código de referral.', 'error');
+    } finally {
+      setIsSavingReferralCode(false);
+    }
+  }, [refreshReferralDashboard, showCornerToast]);
+
   const handleAuthenticated = useCallback((user: AuthUser, token: string) => {
     setAuthUser(user);
     setAuthToken(token);
@@ -1836,7 +1908,7 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
     }
   }, [balance, activeTrades, marketClosedUntil, history, soundEnabled]);
 
-  // Real-time Binance WebSocket -> SSE stream for real anchor prices & live taker sentiment
+  // Real-time Binance stream updates prices and the authenticated chart continuously.
   useEffect(() => {
     const unsubscribe = subscribeMarketStream((event) => {
       const livePrice = event.type === 'tick' ? event.price : event.candle.close;
@@ -1853,11 +1925,16 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
 
       if (event.pair === symbolRef.current) {
         setSentimentBullPct(event.bullPct);
+        if (authUser && event.type === 'tick') {
+          setCandles((prev) =>
+            applyLivePriceTick(prev, event.price, event.ts, event.qty)
+          );
+        }
       }
     });
 
     return unsubscribe;
-  }, []);
+  }, [authUser]);
 
   // Poll 24h exchange ticker stats (change24h, high24h, low24h) and fallback price sync
   useEffect(() => {
@@ -1936,7 +2013,7 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
     }
   }, [candles, symbol]);
 
-  // Load real 15m chart history and run constant-pace micro-movements only when market is OPEN
+  // Load real 15m history; guest/demo candles continue moving during open and closed windows.
   useEffect(() => {
     let cancelled = false;
     let tickTimer: number | null = null;
@@ -1968,22 +2045,19 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
           }));
         }
 
-        tickTimer = window.setInterval(() => {
-          if (cancelled) return;
-          const now = Date.now();
-          const closedUntil = marketClosedUntilRef.current;
-          // Candles move ONLY when the market is CLOSED; paused while OPEN for placing positions
-          if (closedUntil === null || now >= closedUntil) {
-            return;
-          }
-          const anchor = realPricesRef.current[symbol];
-          const tradesOnSymbol = activeTradesRef.current.filter(
-            (t) => t.symbol === symbol && now >= t.openedAt
-          );
-          setCandles((prev) =>
-            stepRealAnchoredCandle(prev, symbol, anchor, tradesOnSymbol, now)
-          );
-        }, LIVE_TICK_MS);
+        if (!authUser) {
+          tickTimer = window.setInterval(() => {
+            if (cancelled) return;
+            const now = Date.now();
+            const anchor = realPricesRef.current[symbol];
+            const tradesOnSymbol = activeTradesRef.current.filter(
+              (t) => t.symbol === symbol && now >= t.openedAt
+            );
+            setCandles((prev) =>
+              stepRealAnchoredCandle(prev, symbol, anchor, tradesOnSymbol, now)
+            );
+          }, LIVE_TICK_MS);
+        }
       })
       .catch((err) => {
         if (cancelled) return;
@@ -2000,7 +2074,7 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
         window.clearInterval(tickTimer);
       }
     };
-  }, [symbol]);
+  }, [symbol, authUser]);
 
   // Settle expired binary options strictly against the live chart price
   useEffect(() => {
@@ -2010,11 +2084,56 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
     if (expired.length === 0) return;
 
     if (authUser) {
-      void Promise.all(expired.filter((trade) => !settlingIdsRef.current.has(trade.id)).map(async (trade) => {
+      void Promise.all(expired.filter((trade) =>
+        !settlingIdsRef.current.has(trade.id) &&
+        (settlementRetryAtRef.current.get(trade.id) ?? 0) <= nowMs
+      ).map(async (trade) => {
         settlingIdsRef.current.add(trade.id);
         try {
           const result = await settleRound({ data: { tradeId: trade.id } });
-          if (!result.ok) return;
+          if (!result.ok) {
+            if (result.retry) {
+              const delay = Math.min(
+                10_000,
+                (settlementRetryDelayRef.current.get(trade.id) ?? 250) * 2
+              );
+              settlementRetryDelayRef.current.set(trade.id, delay);
+              settlementRetryAtRef.current.set(trade.id, Date.now() + delay);
+            } else {
+              settlementRetryAtRef.current.delete(trade.id);
+              settlementRetryDelayRef.current.delete(trade.id);
+              setActiveTrades((prev) => prev.filter((item) => item.id !== trade.id));
+              showCornerToast(`A rodada não pôde ser confirmada: ${result.error}`, 'error');
+              void loadAccount({ data: {} }).then((snapshot) => {
+                setBalance(snapshot.icebux);
+                setFakeBuxBalance(snapshot.fakebux);
+                const recovered = snapshot.trades.find(
+                  (item) => item.id === trade.id && item.status !== 'OPEN'
+                );
+                if (recovered) {
+                  const closed: ClosedBinaryTrade = {
+                    id: trade.id,
+                    symbol: trade.symbol,
+                    side: trade.side,
+                    amount: trade.amount,
+                    payoutRate: snapshot.payoutRate,
+                    entryPrice: recovered.entryPrice,
+                    exitPrice: recovered.exitPrice ?? recovered.entryPrice,
+                    profit: recovered.profit,
+                    status: recovered.status === 'GANHO' ? 'GANHO' : recovered.status === 'PERDA' ? 'PERDA' : 'EMPATE',
+                    durationSec: trade.durationSec,
+                    openedAt: trade.openedAt,
+                    closedAt: recovered.closedAt ? new Date(recovered.closedAt).getTime() : Date.now(),
+                    currency: trade.currency,
+                  };
+                  setHistory((prev) => [closed, ...prev.filter((item) => item.id !== closed.id)]);
+                }
+              }).catch(() => undefined);
+            }
+            return;
+          }
+          settlementRetryAtRef.current.delete(trade.id);
+          settlementRetryDelayRef.current.delete(trade.id);
           const closed: ClosedBinaryTrade = {
             id: trade.id, symbol: trade.symbol, side: trade.side, amount: trade.amount,
             payoutRate: trade.payoutRate, entryPrice: trade.entryPrice, exitPrice: result.exitPrice,
@@ -2027,7 +2146,14 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
           setChartSettlementEffect({ id: Date.now(), symbol: closed.symbol, profit: closed.profit,
             status: closed.status, price: closed.exitPrice, candleTime: candlesRef.current.at(-1)?.time ?? Date.now() });
           if (closed.profit > 0) setWinEffect({ id: Date.now(), amount: closed.profit });
-        } catch { /* retry on the next tick */ }
+        } catch {
+          const delay = Math.min(
+            10_000,
+            (settlementRetryDelayRef.current.get(trade.id) ?? 250) * 2
+          );
+          settlementRetryDelayRef.current.set(trade.id, delay);
+          settlementRetryAtRef.current.set(trade.id, Date.now() + delay);
+        }
         finally { settlingIdsRef.current.delete(trade.id); }
       }));
       return;
@@ -2357,6 +2483,7 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
   }, [
     nowMs,
     activeTrades,
+    authUser,
     prices,
     realPrices,
     soundEnabled,
@@ -2365,6 +2492,7 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
     adminConfig.freeMoneyLossThreshold,
     adminConfig.freeMoneySpinChancePct,
     showCornerToast,
+    loadAccount,
   ]);
 
   // Cycle between OPEN (15s entry window, candles paused) and CLOSED (candles moving, trading locked)
@@ -3110,17 +3238,24 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
     );
   };
 
-  const handleClaimReferralRewards = () => {
+  const handleClaimReferralRewards = async () => {
     if (referralState.claimable <= 0) return;
-    const amt = Number(referralState.claimable.toFixed(2));
-    setFakeBuxBalance((prev) => Number((prev + amt).toFixed(2)));
-    setReferralState((prev) => ({
-      claimable: 0,
-      claimedTotal: Number((prev.claimedTotal + amt).toFixed(2)),
-    }));
+    const result = await claimReferralRewards({ data: {} });
+    if (!result.ok) {
+      showCornerToast(result.error, 'error');
+      return;
+    }
+    if (result.amount <= 0) {
+      showCornerToast('Nenhuma recompensa pendente para resgate.', 'error');
+      await refreshReferralDashboard();
+      return;
+    }
+    const snapshot = await loadAccount({ data: {} });
+    setFakeBuxBalance(snapshot.fakebux);
+    await refreshReferralDashboard();
     playSoundFx('coin');
     showCornerToast(
-      `Recompensa de ${formatFakeBux(amt)} resgatada para o saldo FakeBux!`,
+      `Recompensa de ${formatFakeBux(result.amount)} resgatada para o saldo FakeBux!`,
       'success'
     );
   };
@@ -3746,34 +3881,29 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
           </nav>
         </div>
 
-        {(activeRound || chartSettlementEffect) && (
+        {chartSettlementEffect && (
           <div
-            aria-label="Resultado definido para teste"
+            aria-label="Resultado da rodada"
             className="rounded-lg bg-[var(--k-surface)] px-3 py-1 font-mono text-[11px] font-semibold tabular-nums"
           >
-            {activeRound ? (
-              <span
-                className={
-                  activeRound.predeterminedOutcome === 'WIN'
-                    ? 'text-[#22C55E]'
-                    : 'text-[#EF4444]'
-                }
-              >
-                TESTE · DEFINIDO: {activeRound.predeterminedOutcome} (
-                {Math.round((activeRound.winProb ?? 0.5) * 100)}%)
-              </span>
-            ) : chartSettlementEffect ? (
+            {chartSettlementEffect && (
               <span
                 className={
                   chartSettlementEffect.status === 'GANHO'
                     ? 'text-[#22C55E]'
-                    : 'text-[#EF4444]'
+                    : chartSettlementEffect.status === 'PERDA'
+                    ? 'text-[#EF4444]'
+                    : 'text-[var(--k-text-sec)]'
                 }
               >
-                TESTE · FINALIZADO:{' '}
-                {chartSettlementEffect.status === 'GANHO' ? 'WIN' : 'LOSS'}
+                FINALIZADO:{' '}
+                {chartSettlementEffect.status === 'GANHO'
+                  ? 'WIN'
+                  : chartSettlementEffect.status === 'PERDA'
+                  ? 'LOSS'
+                  : 'EMPATE'}
               </span>
-            ) : null}
+            )}
           </div>
         )}
 
@@ -4097,10 +4227,13 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
         />
       ) : activeNavTab === 'referrals' ? (
         <ReferralsPage
-          referralCode="ICE-84F2"
-          friends={INITIAL_REFERRAL_FRIENDS}
+          referralCode={referralCode}
+          friends={referralFriends}
           claimableAmount={referralState.claimable}
           totalClaimedAmount={referralState.claimedTotal}
+          isLoading={isReferralLoading}
+          isSavingCode={isSavingReferralCode}
+          onSaveReferralCode={handleSaveReferralCode}
           onClaimRewards={handleClaimReferralRewards}
           onNotify={showCornerToast}
         />
@@ -4129,8 +4262,9 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
         />
       ) : activeNavTab === 'ranking' ? (
         <RankingPage
-          userProfile={userProfile}
-          history={history}
+          entries={leaderboardEntries[activeTradingCurrency]}
+          currentUserId={authUser.id}
+          isLoading={isLeaderboardLoading}
           accountCurrency={activeTradingCurrency}
         />
       ) : activeNavTab === 'profile' ? (

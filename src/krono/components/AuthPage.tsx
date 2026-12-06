@@ -72,6 +72,10 @@ export function AuthPage({
 
     setIsSubmitting(true);
     try {
+      const referralCode = new URLSearchParams(window.location.search)
+        .get('ref')
+        ?.trim()
+        .slice(0, 32);
       const result =
         mode === 'register'
           ? await supabase.auth.signUp({
@@ -79,7 +83,10 @@ export function AuthPage({
               password,
               options: {
                 emailRedirectTo: window.location.origin,
-                data: { roblox_username: cleanRoblox },
+                data: {
+                  roblox_username: cleanRoblox,
+                  ...(referralCode ? { referral_code: referralCode } : {}),
+                },
               },
             })
           : await supabase.auth.signInWithPassword({ email: cleanEmail, password });

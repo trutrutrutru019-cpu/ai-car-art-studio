@@ -22,6 +22,10 @@ export function clampPct(val: number, min = 5, max = 95): number {
   return Math.max(min, Math.min(max, Math.round(val)));
 }
 
+export function normalizeWinProbability(percent: number): number {
+  return clampPct(percent, 5, 95) / 100;
+}
+
 export function isAmountInLiquidityRange(
   amount: number,
   cfg: Pick<AdminConfig, 'liquidityMinAmount' | 'liquidityMaxAmount'>
