@@ -7,6 +7,7 @@ type RobloxVerificationChallenge = {
   verified: false;
   phrase: string;
   username: string;
+  expiresAt: number;
   avatarUrl?: string;
 };
 
@@ -17,10 +18,10 @@ interface RobloxVerificationPageProps {
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timeout = window.setTimeout(() => {
-      reject(new Error("A verificação demorou mais que o esperado. Tente novamente."));
-    }, timeoutMs);
-
+    const timeout = window.setTimeout(
+      () => reject(new Error("Não foi possível carregar a frase.")),
+      timeoutMs,
+    );
     promise.then(
       (value) => {
         window.clearTimeout(timeout);
@@ -34,6 +35,15 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   });
 }
 
+function formatRemaining(expiresAt: number, now: number): string {
+  const remaining = Math.max(0, expiresAt - now);
+  const minutes = Math.floor(remaining / 60_000);
+  const seconds = Math.ceil((remaining % 60_000) / 1_000);
+  return remaining > 0
+    ? `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+    : "expirada";
+}
+
 export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificationPageProps) {
   const [challenge, setChallenge] = useState<RobloxVerificationChallenge | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -41,6 +51,7 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
   const [isPhraseVisible, setIsPhraseVisible] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [now, setNow] = useState(() => Date.now());
   const onVerifiedRef = useRef(onVerified);
 
   useEffect(() => {
@@ -50,6 +61,7 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
   const loadChallenge = useCallback(async () => {
     setIsLoading(true);
     setError("");
+    setNotice("");
     setChallenge(null);
     try {
       const result = await withTimeout(getRobloxVerificationChallenge(), 5_000);
@@ -59,11 +71,10 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
       }
       setChallenge(result);
       setIsPhraseVisible(false);
-    } catch (error) {
+      setNow(Date.now());
+    } catch (loadError) {
       setError(
-        error instanceof Error
-          ? error.message
-          : "Não foi possível carregar sua frase. Tente novamente.",
+        loadError instanceof Error ? loadError.message : "Não foi possível carregar a frase.",
       );
     } finally {
       setIsLoading(false);
@@ -73,6 +84,11 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
   useEffect(() => {
     void loadChallenge();
   }, [loadChallenge]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const handleCopy = async () => {
     if (!challenge?.phrase) return;
@@ -90,10 +106,10 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
         if (!document.execCommand("copy")) throw new Error("Clipboard unavailable");
         textarea.remove();
       }
-      setNotice("Frase copiada. Cole-a na descrição pública do seu perfil Roblox.");
+      setNotice("Frase copiada.");
       playSoundFx("coin");
     } catch {
-      setError("Não foi possível copiar automaticamente. Selecione a frase e copie manualmente.");
+      setError("Não foi possível copiar. Tente selecionar a frase.");
     }
   };
 
@@ -111,7 +127,7 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
       playSoundFx("coin");
       onVerified();
     } catch {
-      setError("A consulta do perfil Roblox falhou. Tente novamente em instantes.");
+      setError("Não deu certo agora. Tente novamente.");
       playSoundFx("error");
     } finally {
       setIsChecking(false);
@@ -120,29 +136,17 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
 
   return (
     <main className="flex min-h-screen w-full items-center justify-center bg-[var(--k-bg)] px-4 py-8 text-[var(--k-text)]">
-      <section className="w-full max-w-[520px] rounded-2xl bg-[var(--k-surface)] p-6 shadow-2xl sm:p-8">
+      <section className="w-full max-w-[480px] rounded-2xl bg-[var(--k-surface)] p-5 shadow-2xl sm:p-7">
         <div className="flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#16A34A]/15 text-[#4ADE80]">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#16A34A]/15 text-[#4ADE80]">
             <FaGamepad className="h-5 w-5" />
           </span>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#4ADE80]">
-              Etapa obrigatória
-            </p>
-            <h1 className="mt-0.5 text-xl font-bold tracking-tight text-white">
-              Verifique seu Roblox
-            </h1>
-          </div>
+          <h1 className="text-xl font-bold tracking-tight text-white">Verifique seu Roblox</h1>
         </div>
-
-        <p className="mt-5 text-sm leading-6 text-[var(--k-text-sec)]">
-          Para acessar a plataforma, confirme que este perfil Roblox é seu. A IceOption consulta
-          somente o nome e a descrição pública do perfil; não peça nem informe sua senha Roblox.
-        </p>
 
         {isLoading ? (
           <div className="mt-6 rounded-xl bg-[var(--k-recessed)] p-5 text-center text-sm text-[var(--k-text-sec)]">
-            Carregando sua verificação...
+            Carregando...
           </div>
         ) : challenge ? (
           <>
@@ -155,22 +159,17 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
                     className="h-11 w-11 rounded-full object-cover"
                   />
                 ) : null}
-                <div>
-                  <div className="text-[11px] font-medium text-[var(--k-text-muted)]">
-                    Conta Roblox vinculada
-                  </div>
-                  <div className="mt-1 font-mono text-sm font-semibold text-white">
-                    @{challenge.username}
-                  </div>
+                <div className="font-mono text-sm font-semibold text-white">
+                  @{challenge.username}
                 </div>
+              </div>
+              <div className="mt-3 text-right font-mono text-[11px] text-[var(--k-text-muted)]">
+                {formatRemaining(challenge.expiresAt, now)}
               </div>
             </div>
 
             <div className="mt-4 rounded-xl border border-[#38BDF8]/25 bg-[#38BDF8]/[0.06] p-4">
-              <p className="text-xs font-medium text-white">
-                1. Copie esta frase e coloque na descrição pública do seu perfil Roblox.
-              </p>
-              <div className="mt-3 rounded-lg bg-black/25 p-3">
+              <div className="rounded-lg bg-black/25 p-3">
                 <code className="block min-h-5 text-center font-mono text-sm font-bold tracking-wide text-[#7DD3FC]">
                   {isPhraseVisible ? challenge.phrase : "Frase oculta"}
                 </code>
@@ -189,16 +188,6 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
               >
                 <FaCopy className="h-3.5 w-3.5" /> Copiar frase
               </button>
-            </div>
-
-            <div className="mt-4 rounded-xl bg-[var(--k-recessed)] p-4">
-              <p className="text-xs font-medium text-white">
-                2. Salve a bio no Roblox e volte para confirmar.
-              </p>
-              <p className="mt-1.5 text-[11px] leading-5 text-[var(--k-text-muted)]">
-                Depois de salvar a bio, clique no botão abaixo para consultar a descrição pública.
-                Quando a frase for encontrada, a conta recebe o selo de verificada.
-              </p>
             </div>
 
             {notice && (
@@ -226,8 +215,18 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
               ) : (
                 <FaCheck className="h-4 w-4" />
               )}
-              {isChecking ? "Consultando bio pública..." : "Verificar conta"}
+              {isChecking ? "Verificando..." : "Verificar"}
             </button>
+
+            {now >= challenge.expiresAt && (
+              <button
+                type="button"
+                onClick={loadChallenge}
+                className="mt-2 inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-white"
+              >
+                <FaRotateRight className="h-3.5 w-3.5" /> Nova frase
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -254,7 +253,7 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
           onClick={onLogout}
           className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-medium text-[var(--k-text-muted)] transition-colors hover:bg-[var(--k-hover)] hover:text-white"
         >
-          <FaRightFromBracket className="h-3.5 w-3.5" /> Sair da conta
+          <FaRightFromBracket className="h-3.5 w-3.5" /> Sair
         </button>
       </section>
     </main>

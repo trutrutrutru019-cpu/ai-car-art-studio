@@ -143,6 +143,15 @@ const VERIFICATION_WORDS = [
 
 const ROBLOX_API_TIMEOUT_MS = 8_000;
 const ROBLOX_API_RETRIES = 2;
+const VERIFICATION_SESSION_MS = 5 * 60 * 1_000;
+const VERIFICATION_CHALLENGE_KEY = "roblox_verification_challenge";
+
+type VerificationChallenge = {
+  username: string;
+  phrase: string;
+  expiresAt: number;
+  signature: string;
+};
 
 async function fetchRobloxJson<T>(url: string, init?: RequestInit): Promise<T> {
   let lastError: unknown;
@@ -234,7 +243,7 @@ async function resolveRobloxUser(
 }
 
 function randomVerificationPhrase(): string {
-  const values = new Uint32Array(3);
+  const values = new Uint32Array(8);
   globalThis.crypto.getRandomValues(values);
   const words = Array.from(
     values,
@@ -270,10 +279,38 @@ async function signVerificationValue(value: string): Promise<string> {
   );
 }
 
-async function verificationPhrase(userId: string, username: string): Promise<string> {
-  const signature = await signVerificationValue(`challenge:${userId}:${username.toLowerCase()}`);
-  const indexes = [0, 8, 16].map((offset) => parseInt(signature.slice(offset, offset + 8), 16));
-  return `iceoption ${indexes.map((index) => VERIFICATION_WORDS[index % VERIFICATION_WORDS.length]).join(" ")}`;
+async function challengeSignature(
+  userId: string,
+  username: string,
+  phrase: string,
+  expiresAt: number,
+): Promise<string> {
+  return signVerificationValue(
+    `challenge:${userId}:${username.toLowerCase()}:${phrase}:${expiresAt}`,
+  );
+}
+
+async function isValidChallenge(userId: string, challenge: unknown): Promise<boolean> {
+  if (!challenge || typeof challenge !== "object") return false;
+  const value = challenge as Partial<VerificationChallenge>;
+  if (
+    typeof value.username !== "string" ||
+    typeof value.phrase !== "string" ||
+    typeof value.expiresAt !== "number" ||
+    typeof value.signature !== "string" ||
+    value.expiresAt <= Date.now()
+  ) {
+    return false;
+  }
+  return (
+    value.signature ===
+    (await challengeSignature(userId, value.username, value.phrase, value.expiresAt))
+  );
+}
+
+async function updateUserMetadata(userId: string, userMetadata: Record<string, unknown>) {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin.auth.admin.updateUserById(userId, { user_metadata: userMetadata });
 }
 
 async function verificationToken(userId: string, profile: RobloxUser): Promise<string> {
@@ -342,7 +379,29 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
       throw new Error("Esta conta não tem um usuário Roblox válido vinculado.");
     }
 
-    const phrase = await verificationPhrase(context.userId, username);
+    let challenge: VerificationChallenge;
+    const storedChallenge = metadata[VERIFICATION_CHALLENGE_KEY];
+    if (
+      (await isValidChallenge(context.userId, storedChallenge)) &&
+      (storedChallenge as VerificationChallenge).username.toLowerCase() === username.toLowerCase()
+    ) {
+      challenge = storedChallenge as VerificationChallenge;
+    } else {
+      const phrase = randomVerificationPhrase();
+      const expiresAt = Date.now() + VERIFICATION_SESSION_MS;
+      challenge = {
+        username,
+        phrase,
+        expiresAt,
+        signature: await challengeSignature(context.userId, username, phrase, expiresAt),
+      };
+      const { error } = await updateUserMetadata(context.userId, {
+        ...metadata,
+        [VERIFICATION_CHALLENGE_KEY]: challenge,
+      });
+      if (error) throw new Error("Não foi possível iniciar a sessão de verificação.");
+    }
+
     let avatarUrl: string | undefined;
     try {
       avatarUrl = (await resolveRobloxUser(username, { includeAvatar: true }))?.avatarUrl;
@@ -352,8 +411,9 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
 
     return {
       verified: false as const,
-      phrase,
+      phrase: challenge.phrase,
       username,
+      expiresAt: challenge.expiresAt,
       ...(avatarUrl ? { avatarUrl } : {}),
     };
   });
@@ -371,21 +431,11 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
       return { ok: true as const };
     }
 
-    let username = cleanUsername(authResult.user.user_metadata?.["roblox_username"]);
-    if (!ROBLOX_USERNAME.test(username)) {
-      const { data: profile } = await context.supabase
-        .from("profiles")
-        .select("roblox_username")
-        .eq("user_id", context.userId)
-        .maybeSingle();
-      username = cleanUsername(profile?.roblox_username);
+    const challenge = metadata[VERIFICATION_CHALLENGE_KEY];
+    if (!(await isValidChallenge(context.userId, challenge))) {
+      return { ok: false as const, error: "Essa frase expirou. Gere uma nova e tente novamente." };
     }
-    if (!ROBLOX_USERNAME.test(username)) {
-      return {
-        ok: false as const,
-        error: "Esta conta não tem um usuário Roblox válido vinculado.",
-      };
-    }
+    const username = challenge.username;
 
     let robloxUser: RobloxUser | null;
     try {
@@ -393,32 +443,33 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
     } catch {
       return {
         ok: false as const,
-        error: "O Roblox não respondeu à consulta pública. Tente novamente em alguns segundos.",
+        error: "Não deu certo agora. Tente novamente em alguns segundos.",
       };
     }
     if (!robloxUser || robloxUser.isBanned) {
-      return { ok: false as const, error: "Não encontrei uma conta Roblox ativa com esse nome." };
-    }
-
-    const phrase = await verificationPhrase(context.userId, username);
-    if (!normalizePublicText(robloxUser.description).includes(normalizePublicText(phrase))) {
       return {
         ok: false as const,
-        error: "A frase ainda não aparece na bio pública. Salve a bio no Roblox e tente novamente.",
+        error: "Não deu certo agora. Confira o usuário e tente novamente.",
       };
     }
 
-    const { error } = await context.supabase.auth.updateUser({
-      data: {
-        ...metadata,
-        roblox_verified_token: await verificationToken(context.userId, robloxUser),
-      },
+    if (
+      !normalizePublicText(robloxUser.description).includes(normalizePublicText(challenge.phrase))
+    ) {
+      return {
+        ok: false as const,
+        error: "Ainda não deu certo. Confira a frase e tente novamente.",
+      };
+    }
+
+    const { [VERIFICATION_CHALLENGE_KEY]: _expiredChallenge, ...metadataWithoutChallenge } =
+      metadata;
+    const { error } = await updateUserMetadata(context.userId, {
+      ...metadataWithoutChallenge,
+      roblox_verified_token: await verificationToken(context.userId, robloxUser),
     });
     if (error) {
-      return {
-        ok: false as const,
-        error: "A bio foi encontrada, mas não foi possível salvar a verificação. Tente novamente.",
-      };
+      return { ok: false as const, error: "Não deu certo agora. Tente novamente." };
     }
     return { ok: true as const };
   });
