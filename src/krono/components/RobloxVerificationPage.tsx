@@ -8,6 +8,7 @@ type RobloxVerificationChallenge = {
   phrase: string;
   username: string;
   expiresAt: number;
+  signature: string;
   avatarUrl?: string;
 };
 
@@ -118,7 +119,17 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
     setError("");
     setNotice("");
     try {
-      const result = await verifyRobloxAccount();
+      if (!challenge) return;
+      const result = await verifyRobloxAccount({
+        data: {
+          challenge: {
+            username: challenge.username,
+            phrase: challenge.phrase,
+            expiresAt: challenge.expiresAt,
+            signature: challenge.signature,
+          },
+        },
+      });
       if (!result.ok) {
         setError(result.error);
         playSoundFx("error");

@@ -144,7 +144,6 @@ const VERIFICATION_WORDS = [
 const ROBLOX_API_TIMEOUT_MS = 8_000;
 const ROBLOX_API_RETRIES = 2;
 const VERIFICATION_SESSION_MS = 5 * 60 * 1_000;
-const VERIFICATION_CHALLENGE_KEY = "roblox_verification_challenge";
 
 type VerificationChallenge = {
   username: string;
@@ -309,8 +308,15 @@ async function isValidChallenge(userId: string, challenge: unknown): Promise<boo
 }
 
 async function updateUserMetadata(userId: string, userMetadata: Record<string, unknown>) {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  return supabaseAdmin.auth.admin.updateUserById(userId, { user_metadata: userMetadata });
+  try {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    return await supabaseAdmin.auth.admin.updateUserById(userId, { user_metadata: userMetadata });
+  } catch (error) {
+    return {
+      data: { user: null },
+      error: error instanceof Error ? error : new Error("Supabase admin unavailable"),
+    };
+  }
 }
 
 async function verificationToken(userId: string, profile: RobloxUser): Promise<string> {
@@ -379,28 +385,14 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
       throw new Error("Esta conta não tem um usuário Roblox válido vinculado.");
     }
 
-    let challenge: VerificationChallenge;
-    const storedChallenge = metadata[VERIFICATION_CHALLENGE_KEY];
-    if (
-      (await isValidChallenge(context.userId, storedChallenge)) &&
-      (storedChallenge as VerificationChallenge).username.toLowerCase() === username.toLowerCase()
-    ) {
-      challenge = storedChallenge as VerificationChallenge;
-    } else {
-      const phrase = randomVerificationPhrase();
-      const expiresAt = Date.now() + VERIFICATION_SESSION_MS;
-      challenge = {
-        username,
-        phrase,
-        expiresAt,
-        signature: await challengeSignature(context.userId, username, phrase, expiresAt),
-      };
-      const { error } = await updateUserMetadata(context.userId, {
-        ...metadata,
-        [VERIFICATION_CHALLENGE_KEY]: challenge,
-      });
-      if (error) throw new Error("Não foi possível iniciar a sessão de verificação.");
-    }
+    const phrase = randomVerificationPhrase();
+    const expiresAt = Date.now() + VERIFICATION_SESSION_MS;
+    const challenge: VerificationChallenge = {
+      username,
+      phrase,
+      expiresAt,
+      signature: await challengeSignature(context.userId, username, phrase, expiresAt),
+    };
 
     let avatarUrl: string | undefined;
     try {
@@ -419,8 +411,9 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
   });
 
 export const verifyRobloxAccount = createServerFn({ method: "POST" })
+  .inputValidator((input: { challenge: VerificationChallenge }) => input)
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
+  .handler(async ({ context, data }) => {
     const { data: authResult, error: authError } = await context.supabase.auth.getUser();
     if (authError || !authResult.user) {
       return { ok: false as const, error: "Não foi possível confirmar sua sessão." };
@@ -431,7 +424,7 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
       return { ok: true as const };
     }
 
-    const challenge = metadata[VERIFICATION_CHALLENGE_KEY];
+    const challenge = data.challenge;
     if (!(await isValidChallenge(context.userId, challenge))) {
       return { ok: false as const, error: "Essa frase expirou. Gere uma nova e tente novamente." };
     }
@@ -464,10 +457,19 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
 
     const { [VERIFICATION_CHALLENGE_KEY]: _expiredChallenge, ...metadataWithoutChallenge } =
       metadata;
-    const { error } = await updateUserMetadata(context.userId, {
+    let { error } = await updateUserMetadata(context.userId, {
       ...metadataWithoutChallenge,
       roblox_verified_token: await verificationToken(context.userId, robloxUser),
     });
+    if (error) {
+      const fallback = await context.supabase.auth.updateUser({
+        data: {
+          ...metadataWithoutChallenge,
+          roblox_verified_token: await verificationToken(context.userId, robloxUser),
+        },
+      });
+      error = fallback.error;
+    }
     if (error) {
       return { ok: false as const, error: "Não deu certo agora. Tente novamente." };
     }
