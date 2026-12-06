@@ -140,32 +140,73 @@ const VERIFICATION_WORDS = [
   "thunder",
 ];
 
+const ROBLOX_API_TIMEOUT_MS = 8_000;
+const ROBLOX_API_RETRIES = 2;
+
+async function fetchRobloxJson<T>(url: string, init?: RequestInit): Promise<T> {
+  let lastError: unknown;
+
+  for (let attempt = 0; attempt <= ROBLOX_API_RETRIES; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), ROBLOX_API_TIMEOUT_MS);
+
+    try {
+      const response = await fetch(url, {
+        ...init,
+        headers: {
+          Accept: "application/json",
+          ...(init?.headers ?? {}),
+        },
+        signal: controller.signal,
+        cache: "no-store",
+      });
+
+      if (response.ok) return (await response.json()) as T;
+
+      const retryable = response.status === 429 || response.status >= 500;
+      if (!retryable || attempt === ROBLOX_API_RETRIES) {
+        throw new Error(`Roblox API returned ${response.status}`);
+      }
+
+      const retryAfter = Number(response.headers.get("retry-after"));
+      const delayMs = Number.isFinite(retryAfter)
+        ? Math.min(Math.max(retryAfter * 1_000, 250), 2_000)
+        : 250 * 2 ** attempt;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    } catch (error) {
+      lastError = error;
+      if (attempt === ROBLOX_API_RETRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error("Roblox API request failed");
+}
+
 async function resolveRobloxUser(username: string): Promise<RobloxUser | null> {
-  const lookupResponse = await fetch("https://users.roblox.com/v1/usernames/users", {
+  const lookup = await fetchRobloxJson<{
+    data?: Array<{ id: number; name: string; requestedUsername?: string }>;
+  }>("https://users.roblox.com/v1/usernames/users", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ usernames: [username], excludeBannedUsers: false }),
-    signal: AbortSignal.timeout(10_000),
   });
-  if (!lookupResponse.ok) throw new Error("Roblox username lookup failed");
-
-  const lookup = (await lookupResponse.json()) as {
-    data?: Array<{ id: number; name: string; requestedUsername: string }>;
-  };
-  const match = lookup.data?.find((user) => user.name.toLowerCase() === username.toLowerCase());
+  const normalizedUsername = username.toLowerCase();
+  const match = lookup.data?.find(
+    (user) =>
+      user.name.toLowerCase() === normalizedUsername ||
+      user.requestedUsername?.toLowerCase() === normalizedUsername,
+  );
   if (!match) return null;
 
-  const profileResponse = await fetch(`https://users.roblox.com/v1/users/${match.id}`, {
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!profileResponse.ok) throw new Error("Roblox profile lookup failed");
-
-  const profile = (await profileResponse.json()) as {
+  const profile = await fetchRobloxJson<{
     id: number;
     name: string;
     description?: string;
     isBanned?: boolean;
-  };
+  }>(`https://users.roblox.com/v1/users/${match.id}`);
   return {
     id: profile.id,
     name: profile.name,
