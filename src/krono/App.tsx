@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -51,7 +51,11 @@ import { MarginDragBar } from './components/MarginDragBar';
 import { ProfilePage } from './components/ProfilePage';
 import { RankingPage } from './components/RankingPage';
 import { ReferralsPage } from './components/ReferralsPage';
-import { SecretAdminPage } from './components/SecretAdminPage';
+const SecretAdminPage = lazy(() =>
+  import('./components/SecretAdminPage').then((module) => ({
+    default: module.SecretAdminPage,
+  })),
+);
 import { SentimentBar } from './components/SentimentBar';
 import { TradeCardModal } from './components/TradeCardModal';
 import {
@@ -3520,49 +3524,55 @@ export default function App({ initialRoute = 'landing' }: { initialRoute?: AppRo
             }
           }}
         >
-          <SecretAdminPage
-            config={adminConfig}
-            transactions={walletTransactions}
-            houseLedger={houseLedger}
-            activeTradesCount={activeTrades.length}
-            freeMoneyState={freeMoneyState}
-            theme={theme}
-            onToggleTheme={toggleTheme}
-            onChangeConfig={setAdminConfig}
-            onGrantFreeSpins={handleGrantFreeSpins}
-            onResetFreeMoney={handleResetFreeMoney}
-            onResetConfig={() =>
-              setAdminConfig((prev) => ({
-                ...DEFAULT_ADMIN_CONFIG,
-                algorithmPresets: prev.algorithmPresets,
-                gamepasses: prev.gamepasses,
-                robloxAccounts: prev.robloxAccounts,
-                activeRobloxAccountId: prev.activeRobloxAccountId,
-              }))
+          <Suspense
+            fallback={
+              <div className="min-h-screen w-full bg-[var(--k-bg)]" aria-busy="true" />
             }
-            onResetLiquidityCollected={() =>
-              setAdminConfig((prev) => ({
-                ...prev,
-                liquidityCollectedAmount: 0,
-                liquidityCycleIndex: 0,
-                liquidityRoundCounter: 0,
-                liquidityLockedDeltaPct: null,
-              }))
-            }
-            onResetHouseLedger={() => setHouseLedger([])}
-            onClearTransactions={() => setWalletTransactions([])}
-            onResetPlatformAll={handleResetPlatformAll}
-            onBack={() => {
-              setIsSecretPageOpen(false);
-              if (window.location.hash) {
-                window.history.replaceState(
-                  null,
-                  '',
-                  window.location.pathname + window.location.search
-                );
+          >
+            <SecretAdminPage
+              config={adminConfig}
+              transactions={walletTransactions}
+              houseLedger={houseLedger}
+              activeTradesCount={activeTrades.length}
+              freeMoneyState={freeMoneyState}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              onChangeConfig={setAdminConfig}
+              onGrantFreeSpins={handleGrantFreeSpins}
+              onResetFreeMoney={handleResetFreeMoney}
+              onResetConfig={() =>
+                setAdminConfig((prev) => ({
+                  ...DEFAULT_ADMIN_CONFIG,
+                  algorithmPresets: prev.algorithmPresets,
+                  gamepasses: prev.gamepasses,
+                  robloxAccounts: prev.robloxAccounts,
+                  activeRobloxAccountId: prev.activeRobloxAccountId,
+                }))
               }
-            }}
-          />
+              onResetLiquidityCollected={() =>
+                setAdminConfig((prev) => ({
+                  ...prev,
+                  liquidityCollectedAmount: 0,
+                  liquidityCycleIndex: 0,
+                  liquidityRoundCounter: 0,
+                  liquidityLockedDeltaPct: null,
+                }))
+              }
+              onResetHouseLedger={() => setHouseLedger([])}
+              onClearTransactions={() => setWalletTransactions([])}
+              onResetPlatformAll={handleResetPlatformAll}
+              onBack={() => {
+                setIsSecretPageOpen(false);
+                if (window.location.hash) {
+                  window.history.replaceState(
+                    null,
+                    '',
+                    window.location.pathname + window.location.search
+                  );
+                }
+              }}
+            />
+          </Suspense>
         </AdminAccessGate>
         {cornerNotification}
       </>

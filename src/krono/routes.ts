@@ -22,7 +22,7 @@ export const APP_ROUTE_PATHS: Record<AppRoute, string> = {
   "free-money": "/free-money",
   ranking: "/ranking",
   profile: "/profile",
-  admin: "/control/81866fbf-6fb2-490e-a665-fb5e232b0b7a",
+  admin: "/control/3f54b103-051e-4c61-a80a-7a660c74751e",
 };
 
 export function routeForTab(tab: Exclude<AppRoute, "landing" | "login" | "register" | "admin">) {
