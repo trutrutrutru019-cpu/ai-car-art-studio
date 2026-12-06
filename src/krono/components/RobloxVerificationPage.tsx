@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FaCheck, FaCopy, FaGamepad, FaRightFromBracket, FaRotateRight } from "react-icons/fa6";
 import { getRobloxVerificationChallenge, verifyRobloxAccount } from "@/lib/roblox.functions";
 import { playSoundFx } from "../utils/soundFx";
@@ -41,6 +41,11 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
   const [isPhraseVisible, setIsPhraseVisible] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const onVerifiedRef = useRef(onVerified);
+
+  useEffect(() => {
+    onVerifiedRef.current = onVerified;
+  }, [onVerified]);
 
   const loadChallenge = useCallback(async () => {
     setIsLoading(true);
@@ -49,7 +54,7 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
     try {
       const result = await withTimeout(getRobloxVerificationChallenge(), 5_000);
       if (result.verified) {
-        onVerified();
+        onVerifiedRef.current();
         return;
       }
       setChallenge(result);
@@ -63,7 +68,7 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
     } finally {
       setIsLoading(false);
     }
-  }, [onVerified]);
+  }, []);
 
   useEffect(() => {
     void loadChallenge();
