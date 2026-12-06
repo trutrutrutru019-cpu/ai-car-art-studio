@@ -225,6 +225,46 @@ function randomVerificationPhrase(): string {
   return `iceoption ${words.join(" ")}`;
 }
 
+function verificationSecret(): string {
+  const secret =
+    process.env["SUPABASE_SERVICE_ROLE_KEY"] ??
+    process.env["SUPABASE_SECRET_KEY"] ??
+    process.env["SUPABASE_KEY"];
+  if (!secret) throw new Error("Segredo de verificação não configurado no servidor.");
+  return secret;
+}
+
+async function signVerificationValue(value: string): Promise<string> {
+  const key = await globalThis.crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(verificationSecret()),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signature = await globalThis.crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function verificationPhrase(userId: string, username: string): Promise<string> {
+  const signature = await signVerificationValue(`challenge:${userId}:${username.toLowerCase()}`);
+  const indexes = [0, 8, 16].map((offset) => parseInt(signature.slice(offset, offset + 8), 16));
+  return `iceoption ${indexes.map((index) => VERIFICATION_WORDS[index % VERIFICATION_WORDS.length]).join(" ")}`;
+}
+
+async function verificationToken(userId: string, profile: RobloxUser): Promise<string> {
+  const payload = `${userId}:${profile.id}:${profile.name.toLowerCase()}`;
+  return `${payload}:${await signVerificationValue(`verified:${payload}`)}`;
+}
+
+export async function isValidRobloxVerificationToken(userId: string, token: unknown): Promise<boolean> {
+  if (typeof token !== "string") return false;
+  const parts = token.split(":");
+  if (parts.length !== 4 || parts[0] !== userId) return false;
+  const payload = parts.slice(0, 3).join(":");
+  return parts[3] === await signVerificationValue(`verified:${payload}`);
+}
+
 function cleanUsername(value: unknown): string {
   return String(value ?? "").trim();
 }
@@ -238,59 +278,24 @@ export const validateRobloxSignup = createServerFn({ method: "POST" })
       return { ok: false as const, error: "Nome de usuário Roblox inválido." };
     }
 
-    try {
-      const robloxUser = await resolveRobloxUser(data.username);
-      if (!robloxUser || robloxUser.isBanned) {
-        return {
-          ok: false as const,
-          error: "Não encontrei uma conta Roblox ativa com esse nome.",
-        };
-      }
-
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const escapedName = robloxUser.name
-        .replaceAll("\\", "\\\\")
-        .replaceAll("%", "\\%")
-        .replaceAll("_", "\\_");
-      const { data: existing, error } = await supabaseAdmin
-        .from("profiles")
-        .select("user_id")
-        .ilike("roblox_username", escapedName)
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      if (existing) {
-        return {
-          ok: false as const,
-          error: "Esse usuário Roblox já está vinculado a outra conta da plataforma.",
-        };
-      }
-
-      return { ok: true as const, username: robloxUser.name };
-    } catch {
-      return {
-        ok: false as const,
-        error: "Não foi possível confirmar o usuário no Roblox agora. Tente novamente.",
-      };
-    }
+    return { ok: true as const, username: data.username };
   });
 
 export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: authResult, error: authError } = await context.supabase.auth.getUser();
     if (authError || !authResult.user)
       throw new Error("Não foi possível carregar a conta autenticada.");
 
-    const metadata = authResult.user.app_metadata ?? {};
-    if (metadata["roblox_verified"] === true) {
+    const metadata = authResult.user.user_metadata ?? {};
+    if (await isValidRobloxVerificationToken(context.userId, metadata["roblox_verified_token"])) {
       return { verified: true as const, phrase: "", username: "" };
     }
 
     let username = cleanUsername(authResult.user.user_metadata?.["roblox_username"]);
     if (!ROBLOX_USERNAME.test(username)) {
-      const { data: profile } = await supabaseAdmin
+    const { data: profile } = await context.supabase
         .from("profiles")
         .select("roblox_username")
         .eq("user_id", context.userId)
@@ -301,17 +306,7 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
       throw new Error("Esta conta não tem um usuário Roblox válido vinculado.");
     }
 
-    let phrase =
-      typeof metadata["roblox_verification_phrase"] === "string"
-        ? metadata["roblox_verification_phrase"]
-        : "";
-    if (!phrase.startsWith("iceoption ")) {
-      phrase = randomVerificationPhrase();
-      const { error } = await supabaseAdmin.auth.admin.updateUserById(context.userId, {
-        app_metadata: { ...metadata, roblox_verification_phrase: phrase },
-      });
-      if (error) throw new Error("Não foi possível criar a frase de verificação.");
-    }
+    const phrase = await verificationPhrase(context.userId, username);
 
     return { verified: false as const, phrase, username };
   });
@@ -319,26 +314,19 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
 export const verifyRobloxAccount = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: authResult, error: authError } = await context.supabase.auth.getUser();
     if (authError || !authResult.user) {
       return { ok: false as const, error: "Não foi possível confirmar sua sessão." };
     }
 
-    const metadata = authResult.user.app_metadata ?? {};
-    if (metadata["roblox_verified"] === true) return { ok: true as const };
-
-    const phrase =
-      typeof metadata["roblox_verification_phrase"] === "string"
-        ? metadata["roblox_verification_phrase"]
-        : "";
-    if (!phrase.startsWith("iceoption ")) {
-      return { ok: false as const, error: "Gere sua frase de verificação antes de continuar." };
+    const metadata = authResult.user.user_metadata ?? {};
+    if (await isValidRobloxVerificationToken(context.userId, metadata["roblox_verified_token"])) {
+      return { ok: true as const };
     }
 
     let username = cleanUsername(authResult.user.user_metadata?.["roblox_username"]);
     if (!ROBLOX_USERNAME.test(username)) {
-      const { data: profile } = await supabaseAdmin
+      const { data: profile } = await context.supabase
         .from("profiles")
         .select("roblox_username")
         .eq("user_id", context.userId)
@@ -357,6 +345,7 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
       if (!robloxUser || robloxUser.isBanned) {
         return { ok: false as const, error: "Não encontrei uma conta Roblox ativa com esse nome." };
       }
+      const phrase = await verificationPhrase(context.userId, username);
       if (!robloxUser.description.includes(phrase)) {
         return {
           ok: false as const,
@@ -365,14 +354,10 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
         };
       }
 
-      const { error } = await supabaseAdmin.auth.admin.updateUserById(context.userId, {
-        app_metadata: {
+      const { error } = await context.supabase.auth.updateUser({
+        data: {
           ...metadata,
-          roblox_verified: true,
-          roblox_profile_id: robloxUser.id,
-          roblox_verified_username: robloxUser.name,
-          roblox_verified_at: new Date().toISOString(),
-          roblox_verification_phrase: null,
+          roblox_verified_token: await verificationToken(context.userId, robloxUser),
         },
       });
       if (error) throw error;
