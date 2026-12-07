@@ -257,59 +257,21 @@ export const adminReviewTransaction = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await assertAdminToken(data.token);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    const { data: row, error } = await supabaseAdmin
-      .from("transactions")
-      .select("id,user_id,type,amount,status")
-      .eq("id", data.id)
-      .maybeSingle();
-
-    if (error || !row) throw new Error("Pedido não encontrado.");
-    if (row.status !== "PENDING") throw new Error("Este pedido já foi revisado.");
-
-    const amount = num(row.amount);
-
-    // Claim the pending row before changing any wallet. This prevents two
-    // concurrent admin requests from applying the same credit/refund twice.
-    const { data: claimed, error: claimError } = await supabaseAdmin
-      .from("transactions")
-      .update({
-        status: data.decision,
-        reason: data.reason,
-        reviewed_at: new Date().toISOString(),
-      })
-      .eq("id", data.id)
-      .eq("status", "PENDING")
-      .select("id")
-      .maybeSingle();
-    if (claimError || !claimed) throw new Error("Este pedido já foi revisado.");
-
-    if (data.decision === "REJECTED" && row.type === "WITHDRAW") {
-      // The amount was held when the request was made: give it back.
-      const { data: wallet } = await supabaseAdmin
-        .from("wallets")
-        .select("icebux")
-        .eq("user_id", row.user_id)
-        .maybeSingle();
-      const next = Number((num(wallet?.icebux) + amount).toFixed(2));
-      await supabaseAdmin
-        .from("wallets")
-        .update({ icebux: next, updated_at: new Date().toISOString() })
-        .eq("user_id", row.user_id);
+    const { data: reviewed, error } = await supabaseAdmin.rpc("review_transaction_atomic", {
+      p_transaction_id: data.id,
+      p_decision: data.decision,
+      p_reason: data.reason,
+    });
+    if (error || !reviewed) {
+      const message = error?.message?.toLowerCase() ?? "";
+      if (message.includes("already reviewed")) {
+        throw new Error("Este pedido já foi revisado.");
+      }
+      if (message.includes("not found")) {
+        throw new Error("Pedido não encontrado.");
+      }
+      console.error("[admin] atomic transaction review failed", error);
+      throw new Error("Não foi possível revisar este pedido.");
     }
-
-    if (data.decision === "APPROVED" && row.type === "DEPOSIT") {
-      const { data: wallet } = await supabaseAdmin
-        .from("wallets")
-        .select("icebux")
-        .eq("user_id", row.user_id)
-        .maybeSingle();
-      const next = Number((num(wallet?.icebux) + amount).toFixed(2));
-      await supabaseAdmin
-        .from("wallets")
-        .update({ icebux: next, updated_at: new Date().toISOString() })
-        .eq("user_id", row.user_id);
-    }
-
     return { ok: true, id: data.id, status: data.decision };
   });

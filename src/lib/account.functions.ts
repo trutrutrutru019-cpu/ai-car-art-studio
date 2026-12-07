@@ -270,7 +270,9 @@ export const openRound = createServerFn({ method: "POST" })
       };
     }
 
-    const { data: created, error } = await supabase.rpc("open_trade_for_current_user", {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: created, error } = await supabaseAdmin.rpc("open_trade_atomic", {
+      p_user_id: userId,
       p_symbol: data.symbol,
       p_side: data.side,
       p_amount: data.amount,
@@ -357,10 +359,12 @@ export const settleRound = createServerFn({ method: "POST" })
     }
 
     const exit = price.price;
-    const { data: settled, error: settlementError } = await supabase.rpc(
-      "settle_trade_for_current_user",
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: settled, error: settlementError } = await supabaseAdmin.rpc(
+      "settle_trade_atomic",
       {
         p_trade_id: trade.id,
+        p_user_id: userId,
         p_exit_price: exit,
         p_price_source: price.source,
       },
