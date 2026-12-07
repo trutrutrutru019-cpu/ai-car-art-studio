@@ -319,7 +319,8 @@ async function updateUserMetadata(userId: string, userMetadata: Record<string, u
 
 async function consumeRobloxChallenge(userId: string, challengeId: string) {
   const now = new Date().toISOString();
-  const { data, error } = await getChallengeTable()
+  const challengeTable = await getChallengeTable();
+  const { data, error } = await challengeTable
     .update({ consumed_at: now })
     .eq("id", challengeId)
     .eq("user_id", userId)
@@ -398,7 +399,8 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
 
     const phrase = randomVerificationPhrase();
     const expiresAt = new Date(Date.now() + VERIFICATION_SESSION_MS).toISOString();
-    const { data: storedChallenge, error: challengeError } = await getChallengeTable()
+    const challengeTable = await getChallengeTable();
+    const { data: storedChallenge, error: challengeError } = await challengeTable
       .insert({ user_id: context.userId, roblox_username: username, phrase, expires_at: expiresAt })
       .select("id,roblox_username,phrase,expires_at")
       .single();
@@ -443,7 +445,8 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
       return { ok: false as const, error: "Essa frase expirou. Gere uma nova e tente novamente." };
     }
 
-    const { data: challenge, error: challengeError } = await getChallengeTable()
+    const challengeTable = await getChallengeTable();
+    const { data: challenge, error: challengeError } = await challengeTable
       .select("id,user_id,roblox_username,phrase,expires_at,consumed_at")
       .eq("id", data.challengeId)
       .eq("user_id", context.userId)
