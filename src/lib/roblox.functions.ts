@@ -155,7 +155,6 @@ type ChallengeRow = {
 };
 
 type ChallengeQuery<T> = {
-  insert(values: Record<string, unknown>): ChallengeQuery<T>;
   update(values: Record<string, unknown>): ChallengeQuery<T>;
   select(columns: string): ChallengeQuery<T>;
   eq(column: string, value: string): ChallengeQuery<T>;
@@ -399,12 +398,19 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
 
     const phrase = randomVerificationPhrase();
     const expiresAt = new Date(Date.now() + VERIFICATION_SESSION_MS).toISOString();
-    const challengeTable = await getChallengeTable();
-    const { data: storedChallenge, error: challengeError } = await challengeTable
-      .insert({ user_id: context.userId, roblox_username: username, phrase, expires_at: expiresAt })
-      .select("id,roblox_username,phrase,expires_at")
-      .single();
-    if (challengeError || !storedChallenge) {
+    const supabaseAdmin = await getSupabaseAdmin();
+    const { data: storedChallenge, error: challengeError } = await supabaseAdmin.rpc(
+      "create_roblox_verification_challenge",
+      {
+        p_user_id: context.userId,
+        p_roblox_username: username,
+        p_phrase: phrase,
+        p_expires_at: expiresAt,
+      },
+    );
+    const challenge = Array.isArray(storedChallenge) ? storedChallenge[0] : storedChallenge;
+    if (challengeError || !challenge) {
+      console.error("[roblox] challenge creation failed", challengeError);
       throw new Error("Não foi possível iniciar a sessão de verificação.");
     }
 
@@ -417,10 +423,10 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
 
     return {
       verified: false as const,
-      challengeId: storedChallenge.id,
-      phrase: storedChallenge.phrase,
-      username: storedChallenge.roblox_username,
-      expiresAt: new Date(storedChallenge.expires_at).getTime(),
+      challengeId: challenge.id,
+      phrase: challenge.phrase,
+      username: challenge.roblox_username,
+      expiresAt: new Date(challenge.expires_at).getTime(),
       ...(avatarUrl ? { avatarUrl } : {}),
     };
   });
