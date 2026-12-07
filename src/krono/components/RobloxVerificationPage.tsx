@@ -5,10 +5,10 @@ import { playSoundFx } from "../utils/soundFx";
 
 type RobloxVerificationChallenge = {
   verified: false;
+  challengeId: string;
   phrase: string;
   username: string;
   expiresAt: number;
-  signature: string;
   avatarUrl?: string;
 };
 
@@ -121,14 +121,7 @@ export function RobloxVerificationPage({ onVerified, onLogout }: RobloxVerificat
     try {
       if (!challenge) return;
       const result = await verifyRobloxAccount({
-        data: {
-          challenge: {
-            username: challenge.username,
-            phrase: challenge.phrase,
-            expiresAt: challenge.expiresAt,
-            signature: challenge.signature,
-          },
-        },
+        data: { challengeId: challenge.challengeId },
       });
       if (!result.ok) {
         setError(result.error);

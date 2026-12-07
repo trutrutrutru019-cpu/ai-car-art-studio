@@ -145,11 +145,24 @@ const ROBLOX_API_TIMEOUT_MS = 8_000;
 const ROBLOX_API_RETRIES = 2;
 const VERIFICATION_SESSION_MS = 5 * 60 * 1_000;
 
-type VerificationChallenge = {
-  username: string;
+type ChallengeRow = {
+  id: string;
+  user_id: string;
+  roblox_username: string;
   phrase: string;
-  expiresAt: number;
-  signature: string;
+  expires_at: string;
+  consumed_at?: string | null;
+};
+
+type ChallengeQuery<T> = {
+  insert(values: Record<string, unknown>): ChallengeQuery<T>;
+  update(values: Record<string, unknown>): ChallengeQuery<T>;
+  select(columns: string): ChallengeQuery<T>;
+  eq(column: string, value: string): ChallengeQuery<T>;
+  is(column: string, value: null): ChallengeQuery<T>;
+  gt(column: string, value: string): ChallengeQuery<T>;
+  single(): Promise<{ data: T | null; error: Error | null }>;
+  maybeSingle(): Promise<{ data: T | null; error: Error | null }>;
 };
 
 async function fetchRobloxJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -278,38 +291,23 @@ async function signVerificationValue(value: string): Promise<string> {
   );
 }
 
-async function challengeSignature(
-  userId: string,
-  username: string,
-  phrase: string,
-  expiresAt: number,
-): Promise<string> {
-  return signVerificationValue(
-    `challenge:${userId}:${username.toLowerCase()}:${phrase}:${expiresAt}`,
-  );
+async function getSupabaseAdmin() {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  return supabaseAdmin;
 }
 
-async function isValidChallenge(userId: string, challenge: unknown): Promise<boolean> {
-  if (!challenge || typeof challenge !== "object") return false;
-  const value = challenge as Partial<VerificationChallenge>;
-  if (
-    typeof value.username !== "string" ||
-    typeof value.phrase !== "string" ||
-    typeof value.expiresAt !== "number" ||
-    typeof value.signature !== "string" ||
-    value.expiresAt <= Date.now()
-  ) {
-    return false;
-  }
+async function getChallengeTable(): Promise<ChallengeQuery<ChallengeRow>> {
+  const supabaseAdmin = await getSupabaseAdmin();
   return (
-    value.signature ===
-    (await challengeSignature(userId, value.username, value.phrase, value.expiresAt))
-  );
+    supabaseAdmin as unknown as {
+      from(table: string): ChallengeQuery<ChallengeRow>;
+    }
+  ).from("roblox_verification_challenges");
 }
 
 async function updateUserMetadata(userId: string, userMetadata: Record<string, unknown>) {
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const supabaseAdmin = await getSupabaseAdmin();
     return await supabaseAdmin.auth.admin.updateUserById(userId, { user_metadata: userMetadata });
   } catch (error) {
     return {
@@ -317,6 +315,19 @@ async function updateUserMetadata(userId: string, userMetadata: Record<string, u
       error: error instanceof Error ? error : new Error("Supabase admin unavailable"),
     };
   }
+}
+
+async function consumeRobloxChallenge(userId: string, challengeId: string) {
+  const now = new Date().toISOString();
+  const { data, error } = await getChallengeTable()
+    .update({ consumed_at: now })
+    .eq("id", challengeId)
+    .eq("user_id", userId)
+    .is("consumed_at", null)
+    .gt("expires_at", now)
+    .select("id")
+    .maybeSingle();
+  return { data, error };
 }
 
 async function verificationToken(userId: string, profile: RobloxUser): Promise<string> {
@@ -386,13 +397,14 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
     }
 
     const phrase = randomVerificationPhrase();
-    const expiresAt = Date.now() + VERIFICATION_SESSION_MS;
-    const challenge: VerificationChallenge = {
-      username,
-      phrase,
-      expiresAt,
-      signature: await challengeSignature(context.userId, username, phrase, expiresAt),
-    };
+    const expiresAt = new Date(Date.now() + VERIFICATION_SESSION_MS).toISOString();
+    const { data: storedChallenge, error: challengeError } = await getChallengeTable()
+      .insert({ user_id: context.userId, roblox_username: username, phrase, expires_at: expiresAt })
+      .select("id,roblox_username,phrase,expires_at")
+      .single();
+    if (challengeError || !storedChallenge) {
+      throw new Error("Não foi possível iniciar a sessão de verificação.");
+    }
 
     let avatarUrl: string | undefined;
     try {
@@ -403,15 +415,18 @@ export const getRobloxVerificationChallenge = createServerFn({ method: "POST" })
 
     return {
       verified: false as const,
-      phrase: challenge.phrase,
-      username,
-      expiresAt: challenge.expiresAt,
+      challengeId: storedChallenge.id,
+      phrase: storedChallenge.phrase,
+      username: storedChallenge.roblox_username,
+      expiresAt: new Date(storedChallenge.expires_at).getTime(),
       ...(avatarUrl ? { avatarUrl } : {}),
     };
   });
 
 export const verifyRobloxAccount = createServerFn({ method: "POST" })
-  .inputValidator((input: { challenge: VerificationChallenge }) => input)
+  .inputValidator((input: { challengeId: string }) => ({
+    challengeId: String(input?.challengeId ?? "").trim(),
+  }))
   .middleware([requireSupabaseAuth])
   .handler(async ({ context, data }) => {
     const { data: authResult, error: authError } = await context.supabase.auth.getUser();
@@ -424,11 +439,21 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
       return { ok: true as const };
     }
 
-    const challenge = data.challenge;
-    if (!(await isValidChallenge(context.userId, challenge))) {
+    if (!/^[0-9a-f-]{36}$/i.test(data.challengeId)) {
       return { ok: false as const, error: "Essa frase expirou. Gere uma nova e tente novamente." };
     }
-    const username = challenge.username;
+
+    const { data: challenge, error: challengeError } = await getChallengeTable()
+      .select("id,user_id,roblox_username,phrase,expires_at,consumed_at")
+      .eq("id", data.challengeId)
+      .eq("user_id", context.userId)
+      .is("consumed_at", null)
+      .gt("expires_at", new Date().toISOString())
+      .maybeSingle();
+    if (challengeError || !challenge) {
+      return { ok: false as const, error: "Essa frase expirou. Gere uma nova e tente novamente." };
+    }
+    const username = challenge.roblox_username;
 
     let robloxUser: RobloxUser | null;
     try {
@@ -455,16 +480,20 @@ export const verifyRobloxAccount = createServerFn({ method: "POST" })
       };
     }
 
-    const { [VERIFICATION_CHALLENGE_KEY]: _expiredChallenge, ...metadataWithoutChallenge } =
-      metadata;
+    const { data: consumed, error: consumeError } = await consumeRobloxChallenge(
+      context.userId,
+      data.challengeId,
+    );
+    if (consumeError || !consumed) {
+      return { ok: false as const, error: "Essa frase já expirou ou já foi usada." };
+    }
+
     let { error } = await updateUserMetadata(context.userId, {
-      ...metadataWithoutChallenge,
       roblox_verified_token: await verificationToken(context.userId, robloxUser),
     });
     if (error) {
       const fallback = await context.supabase.auth.updateUser({
         data: {
-          ...metadataWithoutChallenge,
           roblox_verified_token: await verificationToken(context.userId, robloxUser),
         },
       });
