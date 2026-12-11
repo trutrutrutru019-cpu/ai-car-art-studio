@@ -22,6 +22,15 @@ type ChartContextProps = {
 
 const ChartContext = React.createContext<ChartContextProps | null>(null);
 
+function safeCssToken(value: unknown): string | null {
+  if (typeof value !== "string" || value.length === 0 || value.length > 120) return null;
+  return /^[a-zA-Z0-9#(),.%\s/_-]+$/.test(value) ? value : null;
+}
+
+function safeChartId(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 100);
+}
+
 function useChart() {
   const context = React.useContext(ChartContext);
 
@@ -40,7 +49,7 @@ const ChartContainer = React.forwardRef<
   }
 >(({ id, className, children, config, ...props }, ref) => {
   const uniqueId = React.useId();
-  const chartId = `chart-${id || uniqueId.replace(/:/g, "")}`;
+  const chartId = safeChartId(`chart-${id || uniqueId.replace(/:/g, "")}`);
 
   return (
     <ChartContext.Provider value={{ config }}>
@@ -74,12 +83,17 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
         __html: Object.entries(THEMES)
           .map(
             ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
+${prefix} [data-chart="${safeChartId(id)}"] {
 ${colorConfig
   .map(([key, itemConfig]) => {
-    const color = itemConfig.theme?.[theme as keyof typeof itemConfig.theme] || itemConfig.color;
-    return color ? `  --color-${key}: ${color};` : null;
+    const safeKey = safeChartId(key);
+    const color = safeCssToken(
+      itemConfig.theme?.[theme as keyof typeof itemConfig.theme] || itemConfig.color,
+    );
+    if (!safeKey || !color) return null;
+    return `  --color-${safeKey}: ${color};`;
   })
+  .filter(Boolean)
   .join("\n")}
 }
 `,

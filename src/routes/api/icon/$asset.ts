@@ -11,10 +11,8 @@ export const Route = createFileRoute("/api/icon/$asset")({
         try {
           const res = await fetch(logoUrl, { signal: AbortSignal.timeout(4500) });
           if (!res.ok) throw new Error(String(res.status));
-          const contentType = (res.headers.get("content-type") ?? "image/png")
-            .split(";", 1)[0]
-            .trim()
-            .toLowerCase();
+          const contentType =
+            (res.headers.get("content-type") ?? "image/png").split(";", 1)[0]?.trim().toLowerCase() ?? "";
           const allowedTypes = new Set([
             "image/avif",
             "image/gif",
